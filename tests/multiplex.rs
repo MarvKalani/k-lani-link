@@ -55,6 +55,25 @@ async fn chat(State(state): State<Backend>, Json(body): Json<serde_json::Value>)
     let active = state.active.fetch_add(1, Ordering::SeqCst) + 1;
     state.maximum.fetch_max(active, Ordering::SeqCst);
     let guard = Active(state.active.clone());
+    if body["model"] == "alpha" && body["logprobs"] == true {
+        state.order.lock().unwrap().push("CLASSIFY".into());
+        let prompt = body["messages"][1]["content"].as_str().unwrap();
+        if prompt.contains("pause decision") {
+            state.finish.notified().await;
+        }
+        let (answer, a, b) = if prompt.contains("unclear task") {
+            ("A", -0.70, -0.71)
+        } else if prompt.contains("broken worker") {
+            ("B", -6.0, -0.01)
+        } else {
+            ("A", -0.01, -6.0)
+        };
+        return Json(serde_json::json!({"choices":[{"message":{"content":answer},
+        "logprobs":{"content":[{"token":answer,"top_logprobs":[
+            {"token":"A","logprob":a},{"token":"B","logprob":b},{"token":"C","logprob":-9.0}
+        ]}]}}]}))
+        .into_response();
+    }
     let label = body["label"].as_str().unwrap().to_owned();
     state.order.lock().unwrap().push(label.clone());
     let hold = body["hold"] == true;
@@ -144,13 +163,14 @@ impl Lab {
         Self::with(2, 1, None).await
     }
     async fn with(concurrent: usize, queued: usize, upload_timeout: Option<Duration>) -> Self {
-        Self::build(concurrent, queued, upload_timeout, false).await
+        Self::build(concurrent, queued, upload_timeout, false, None).await
     }
     async fn build(
         concurrent: usize,
         queued: usize,
         upload_timeout: Option<Duration>,
         on_demand: bool,
+        router: Option<k_lani_link::refiner::RefinerRouter>,
     ) -> Self {
         let root = std::env::temp_dir().join(format!("kl-m-{}", config::random_id().unwrap()));
         std::fs::create_dir(&root).unwrap();
@@ -178,6 +198,7 @@ impl Lab {
         cfg.max_queued_requests = queued;
         cfg.request_timeout_seconds = 10;
         cfg.load_on_demand = on_demand;
+        cfg.refiner_router = router;
         let key = root.join("management-token");
         config::private_file(&key, &"m".repeat(43)).unwrap();
         cfg.management_token_file = Some(key);
@@ -500,7 +521,7 @@ async fn a_stalled_upload_gives_its_slot_back_after_the_upload_limit() {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_request_for_another_allowlisted_model_loads_it_after_the_loaded_models_requests() {
-    let lab = Lab::build(2, 8, None, true).await;
+    let lab = Lab::build(2, 8, None, true, None).await;
     let list: serde_json::Value = lab
         .http
         .get(format!("{}/v1/models", lab.base))
@@ -570,4 +591,136 @@ async fn a_request_for_another_allowlisted_model_loads_it_after_the_loaded_model
     assert!(again.text().await.unwrap().contains("A3"));
     assert_eq!(lab.state.controls.load(Ordering::SeqCst), 3);
     assert!(lab.gateway.is_connected());
+}
+
+#[cfg(unix)]
+fn refiner_config() -> k_lani_link::refiner::RefinerRouter {
+    serde_json::from_value(serde_json::json!({
+        "id":"refiner-auto", "decision_model":"alpha", "clarification":"Which outcome matters?",
+        "workers":[{"model":"beta","description":"Ordinary work."},{"model":"broken","description":"Specialist work."}]
+    })).unwrap()
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn refiner_selects_a_managed_worker_or_returns_a_clarification() {
+    let lab = Lab::build(1, 3, None, true, Some(refiner_config())).await;
+    let list: serde_json::Value = lab
+        .http
+        .get(format!("{}/v1/models", lab.base))
+        .bearer_auth(&lab.cfg.api_key)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let ids: Vec<_> = list["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| &m["id"])
+        .collect();
+    assert!(ids.iter().any(|id| **id == "refiner-auto"));
+    assert!(ids.iter().any(|id| **id == "alpha"));
+    assert!(!list.to_string().contains("Ordinary work."));
+    let post = |path: &str, body: serde_json::Value| {
+        lab.http
+            .post(format!("{}{path}", lab.base))
+            .bearer_auth(&lab.cfg.api_key)
+            .json(&body)
+    };
+    let chat = |text, label, stream| {
+        serde_json::json!({"model":"refiner-auto","label":label,"stream":stream,
+        "messages":[{"role":"user","content":text}]})
+    };
+    let answer = post(
+        "/v1/chat/completions",
+        chat("implement this", "WORKER", true),
+    )
+    .send()
+    .await
+    .unwrap();
+    assert_eq!(answer.status(), StatusCode::OK);
+    let stream = answer.text().await.unwrap();
+    assert!(stream.contains("WORKER") && stream.contains("[DONE]"));
+    assert_eq!(lab.state.model.lock().unwrap().as_deref(), Some("beta"));
+    assert_eq!(*lab.state.order.lock().unwrap(), ["CLASSIFY", "WORKER"]);
+
+    let answer: serde_json::Value = post(
+        "/v1/chat/completions",
+        chat("unclear task", "UNSENT", false),
+    )
+    .send()
+    .await
+    .unwrap()
+    .json()
+    .await
+    .unwrap();
+    assert_eq!(answer["model"], "refiner-auto");
+    assert_eq!(
+        answer["choices"][0]["message"]["content"],
+        "Which outcome matters?"
+    );
+    let clarify = post(
+        "/v1/responses",
+        serde_json::json!({"model":"refiner-auto","input":"unclear task","stream":true}),
+    )
+    .send()
+    .await
+    .unwrap()
+    .text()
+    .await
+    .unwrap();
+    assert!(clarify.contains("response.completed") && clarify.contains("Which outcome matters?"));
+    let failure = post(
+        "/v1/chat/completions",
+        chat("broken worker", "UNSENT", false),
+    )
+    .send()
+    .await
+    .unwrap();
+    assert_eq!(failure.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        *lab.state.order.lock().unwrap(),
+        ["CLASSIFY", "WORKER", "CLASSIFY", "CLASSIFY", "CLASSIFY"]
+    );
+    assert!(!lab.state.overlap.load(Ordering::SeqCst));
+    let direct = lab
+        .chat("beta", "EXPLICIT", false)
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(direct.contains("EXPLICIT"));
+    assert_eq!(lab.state.order.lock().unwrap().last().unwrap(), "EXPLICIT");
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn cancelling_a_refiner_decision_does_not_dispatch_its_worker() {
+    let lab = Lab::build(1, 2, None, true, Some(refiner_config())).await;
+    let request = lab
+        .http
+        .post(format!("{}/v1/chat/completions", lab.base))
+        .bearer_auth(&lab.cfg.api_key)
+        .json(&serde_json::json!({"model":"refiner-auto","label":"UNSENT",
+            "messages":[{"role":"user","content":"pause decision"}]}));
+    let decision = tokio::spawn(async move { request.send().await });
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while lab.state.order.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    decision.abort();
+    let _ = decision.await;
+    let direct = lab.chat("alpha", "DIRECT", false).send().await.unwrap();
+    assert!(direct.text().await.unwrap().contains("DIRECT"));
+    lab.state.finish.notify_one();
+    lab.idle().await;
+    assert_eq!(*lab.state.order.lock().unwrap(), ["CLASSIFY", "DIRECT"]);
 }

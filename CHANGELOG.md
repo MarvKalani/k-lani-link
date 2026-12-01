@@ -7,6 +7,11 @@ tagged versions and downloads are listed on
 
 ## Unreleased
 
+- The managed host can serve local GGUF LoRA refinements and KnowLine through
+  the existing OpenAI URL. An optional router selects a worker on the host or
+  returns a clarification in Chat Completions and Responses, including streams.
+- Update both Cargo lockfiles to curve25519-dalek 5.1.0 for RUSTSEC-2026-0620.
+
 - The Basalt backend builds v0.6.0 with rebased privacy and numeric-metrics
   patches. The bundled llama.cpp CUDA server image is `server-cuda12-v1.1.0`.
   The supervisor translates managed catalog contexts to v0.6.0's per-slot limits.

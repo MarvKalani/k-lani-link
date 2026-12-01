@@ -880,6 +880,7 @@ async fn run(cli: Cli) -> Result<()> {
                         management_token_file: None,
                         model_control_socket: None,
                         load_on_demand: false,
+                        refiner_router: None,
                     },
                 )
             }))?;

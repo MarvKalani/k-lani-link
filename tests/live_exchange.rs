@@ -38,6 +38,7 @@ async fn encrypted_pairing_with_selected_live_exchange() {
         management_token_file: None,
         model_control_socket: None,
         load_on_demand: false,
+        refiner_router: None,
     };
     config.validate().unwrap();
     let host_config = config.clone();

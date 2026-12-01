@@ -5,6 +5,20 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
 
+/// An operator alias such as `coder` or `Mellum2.1-12B-Q8_0`: never a path.
+pub fn model_id(value: &str) -> bool {
+    let mut bytes = value.bytes();
+    let first_ok = bytes
+        .next()
+        .is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    first_ok
+        && value.len() <= 64
+        && !value.contains("..")
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+}
+
 /// How many requests for the loaded model may overtake one that waits for another model.
 /// Together with `OVERTAKE_SECONDS` this groups requests per model without starving any.
 pub const OVERTAKE_LIMIT: usize = 8;
@@ -127,7 +141,21 @@ pub async fn verify(
     upstream: &str,
     api_key: &str,
 ) -> Result<()> {
+    verify_loaded(socket, http, upstream, api_key, None).await
+}
+
+pub(crate) async fn verify_loaded(
+    socket: &Path,
+    http: &reqwest::Client,
+    upstream: &str,
+    api_key: &str,
+    expected: Option<&str>,
+) -> Result<()> {
     let snapshot = snapshot(socket).await?;
+    anyhow::ensure!(
+        expected.is_none_or(|id| snapshot.active_model.as_deref() == Some(id)),
+        "unexpected active model"
+    );
     let active = snapshot
         .active_model
         .as_deref()

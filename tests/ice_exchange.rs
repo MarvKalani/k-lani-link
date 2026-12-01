@@ -129,6 +129,7 @@ async fn mailbox_also_drops_a_delayed_answer_acknowledgement() {
         management_token_file: None,
         model_control_socket: None,
         load_on_demand: false,
+        refiner_router: None,
     };
     let host_config = config.clone();
     let host = tokio::spawn(async move {
@@ -202,6 +203,7 @@ async fn check_connection_and_detachment(answer_delay: Duration) {
         management_token_file: None,
         model_control_socket: None,
         load_on_demand: false,
+        refiner_router: None,
     };
     config.validate().unwrap();
     let cfg = config.clone();

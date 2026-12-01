@@ -205,6 +205,9 @@ pub fn launch_args(settings: &Settings, profile: &Profile) -> Vec<String> {
                 s("--log-disable"),
                 s("--offline"),
             ]);
+            if let Some(adapter) = &profile.lora_adapter {
+                args.extend([s("--lora"), adapter.clone()]);
+            }
         }
         Engine::Basalt => {
             let context = if settings.basalt_kv_pool {

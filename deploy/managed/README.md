@@ -95,6 +95,93 @@ Load `inkling2-mini` with the model control command below or enable
 `load_on_demand` on the host. The client can then select `inkling2-mini` from
 `/v1/models` and use it in the `model` field of an OpenAI-compatible request.
 
+### Model Refiner and KnowLine
+
+The optional [Refiner catalog](refiner-models.example.json) offers four named
+Inkling output-head refinements (`inkling-v1` through `inkling-v4`) and the
+KnowLine-4B-Gen5.5 decision model (`knowline55`). Each refinement starts the
+same GSQ base in llama.cpp with its own local GGUF LoRA adapter. These are
+experimental Rust coding checkpoints. Their evaluation results depend on the
+task, checkpoint and inference settings.
+
+Set these paths in the private Compose environment on the model computer.
+
+```dotenv
+BASALT_MODEL_PATH=/absolute/path/to/Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf
+LINK_REFINER_ADAPTERS=/absolute/path/to/k-lani-modelrefiner/inkling_rust_lora
+LINK_KNOWLINE_MODEL=/absolute/path/to/KnowLine-4B-Gen5.5.Q4_K_M.gguf
+LINK_HOST_CONFIG=/absolute/path/to/private/host.toml
+```
+
+The [Refiner Compose profile](refiner.compose.yaml) mounts the four adapter
+files and both models read-only. Use it with host and backend images built from
+this revision. For Basalt, the Refiner can prepare a merged `.basalt` pack ahead
+of time. To serve one, mount it read-only and add an entry like this to the
+`models` array in your private `LINK_MODEL_CATALOG`.
+
+```json
+{"id":"inkling-v4-basalt","path":"/models/refiner-v4.basalt","context_tokens":16384,"parallel":1,"fit_max_tokens":true}
+```
+
+Set `upstream_socket = "/run/link/basalt.sock"`,
+`model_control_socket = "/run/link/control.sock"` and `load_on_demand = true`
+in the existing host TOML. Set `request_timeout_seconds` to cover model loading
+and generation, for example 240. Run the Compose profile on the model computer.
+
+```sh
+docker compose --env-file /absolute/path/to/private/compose.env -f deploy/compose.yaml -f deploy/managed/refiner.compose.yaml up -d
+```
+
+Paired clients can select an explicit model ID at their existing OpenAI URL.
+KnowLine accepts Chat Completions with `logprobs` and `top_logprobs`.
+The Refiner's training, pack creation, compiler feedback and benchmark
+workspaces belong to the operator's development environment.
+
+#### Automatic worker selection
+
+This optional host TOML table makes automatic worker selection available to clients.
+
+```toml
+[refiner_router]
+id = "refiner-auto"
+decision_model = "knowline55"
+threshold = 0.61
+clarification = "What outcome should I prioritize, and which constraints should the answer follow?"
+workers = [
+  { model = "inkling-v3", description = "Rust maintenance that must follow existing project style and a minimum compiler version." },
+  { model = "inkling-v4", description = "Rust implementation with specified observable effects and explicit acceptance criteria." },
+]
+```
+
+The host advertises the alias in `GET /v1/models` when the supervisor lists
+the decision model and every configured worker. Give it a distinct ID.
+Role-only hosts continue to expose their configured roles.
+
+Send `"model":"refiner-auto"` to Chat Completions or Responses. For example,
+with `OPENAI_BASE_URL` set to the paired gateway URL including `/v1` and
+`OPENAI_API_KEY` set to the local client key, run this request on the client.
+
+```sh
+curl "$OPENAI_BASE_URL/chat/completions" \
+  -H "Authorization: Bearer $OPENAI_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"model":"refiner-auto","messages":[{"role":"user","content":"Review this Rust implementation for its minimum compiler version."}]}'
+```
+
+The host asks the decision model to read the routing question twice, using up to 1,200
+characters from the latest user text and 600 from the preceding user text. The
+decision model chooses among the operator's worker descriptions and a
+clarification option. The host compares the option-token log probabilities.
+With incomplete alternatives it uses the observed token probability. Missing
+usable probabilities, a tie, an unclear choice or confidence below the
+threshold produce the configured follow-up question. A failed model load or
+decision request returns an error. The threshold is an operator setting and
+should be checked against representative routing tasks.
+
+Once selected, the worker receives the original request with its own model ID,
+including conversation history, attachments and tool definitions. Its response
+can stream normally. The existing supervisor schedules the decision model and
+the workers on one GPU. Budget for two cold loads when the active model changes.
+
 ### Basalt performance settings
 
 The example catalog uses `memory_mode: "resident"` and `prefill: "auto"`.

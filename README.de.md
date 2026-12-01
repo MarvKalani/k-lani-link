@@ -300,6 +300,11 @@ sich keine Leistung einer Verbindung zwischen zwei entfernten Netzen ableiten.
 Für lokalen Chat und Tool-Aufrufe empfehlen wir Inkling 2 Mini unter Apache 2.0.
 Der Katalogeintrag verwendet ein lokal bereitgestelltes Basalt-Pack. [Einrichtung](deploy/managed/README.md#inkling-2-mini)
 
+Ein Host kann auch die vier Inkling-Refinements des Model Refiners und das
+Decision-Modell KnowLine anbieten. Mit der optionalen Modell-ID `refiner-auto`
+wählt KnowLine einen freigegebenen Worker oder der Host stellt eine Rückfrage.
+[Refiner-Katalog und Einrichtung](deploy/managed/README.md#model-refiner-and-knowline)
+
 Änderungen stehen in [CHANGELOG.md](CHANGELOG.md). Versionen mit Git-Tag und
 Downloads gehören auf [GitHub Releases](https://github.com/MarvKalani/k-lani-link/releases).
 Portable Builds haben eigene native CI-Prüfungen;

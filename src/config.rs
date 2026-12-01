@@ -84,6 +84,9 @@ pub struct Config {
     /// a request names when another is loaded. The swap waits for running requests.
     #[serde(default, skip_serializing_if = "is_false")]
     pub load_on_demand: bool,
+    /// Optional host-side model alias for Chat Completions and Responses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refiner_router: Option<crate::refiner::RefinerRouter>,
     /// Host only. Forward prompts without first confirming the backend's privacy profile.
     /// The backend may then log or store them; `check` repeats this warning.
     #[serde(default, skip_serializing_if = "is_false")]
@@ -337,6 +340,13 @@ impl Config {
             !self.load_on_demand || self.model_control_socket.is_some(),
             "load_on_demand requires model_control_socket"
         );
+        if let Some(router) = &self.refiner_router {
+            ensure!(
+                self.load_on_demand,
+                "refiner_router requires load_on_demand"
+            );
+            router.check()?;
+        }
         if let Some(socket) = &self.upstream_socket {
             ensure!(
                 cfg!(unix) && socket.is_absolute(),
@@ -607,6 +617,7 @@ pub fn generate_pair(
         management_token_file: None,
         model_control_socket: None,
         load_on_demand: false,
+        refiner_router: None,
     };
     cfg.validate()?;
     let content = toml::to_string_pretty(&cfg)?;
@@ -721,6 +732,7 @@ pub(crate) mod tests {
             management_token_file: None,
             model_control_socket: None,
             load_on_demand: false,
+            refiner_router: None,
         }
     }
     #[test]

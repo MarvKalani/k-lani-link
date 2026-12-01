@@ -1,0 +1,53 @@
+{
+  "models": [
+    {
+      "id": "inkling-v1",
+      "engine": "llama",
+      "path": "/models/inkling-base.gguf",
+      "lora_adapter": "/models/refiner-v1.gguf",
+      "context_tokens": 8192,
+      "parallel": 1,
+      "kv": "f16",
+      "reasoning_budget_tokens": 0
+    },
+    {
+      "id": "inkling-v2",
+      "engine": "llama",
+      "path": "/models/inkling-base.gguf",
+      "lora_adapter": "/models/refiner-v2.gguf",
+      "context_tokens": 8192,
+      "parallel": 1,
+      "kv": "f16",
+      "reasoning_budget_tokens": 0
+    },
+    {
+      "id": "inkling-v3",
+      "engine": "llama",
+      "path": "/models/inkling-base.gguf",
+      "lora_adapter": "/models/refiner-v3.gguf",
+      "context_tokens": 8192,
+      "parallel": 1,
+      "kv": "f16",
+      "reasoning_budget_tokens": 0
+    },
+    {
+      "id": "inkling-v4",
+      "engine": "llama",
+      "path": "/models/inkling-base.gguf",
+      "lora_adapter": "/models/refiner-v4.gguf",
+      "context_tokens": 8192,
+      "parallel": 1,
+      "kv": "f16",
+      "reasoning_budget_tokens": 0
+    },
+    {
+      "id": "knowline55",
+      "engine": "llama",
+      "path": "/models/knowline55.gguf",
+      "context_tokens": 4096,
+      "parallel": 1,
+      "kv": "f16",
+      "reasoning_budget_tokens": 0
+    }
+  ]
+}

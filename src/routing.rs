@@ -111,6 +111,59 @@ impl Routes {
         !self.config.backends.is_empty()
     }
 
+    pub(crate) fn refiner(&self) -> Option<&crate::refiner::RefinerRouter> {
+        self.config
+            .refiner_router
+            .as_ref()
+            .filter(|_| self.roles_only.is_none())
+    }
+
+    pub(crate) async fn verify_refiner_model(&self, name: &str) -> Result<()> {
+        let socket = self
+            .config
+            .model_control_socket
+            .as_deref()
+            .ok_or_else(|| anyhow::anyhow!("refiner requires the model supervisor"))?;
+        let target = self.target(0);
+        crate::on_demand::verify_loaded(
+            socket,
+            target.http,
+            target.upstream,
+            target.api_key,
+            Some(name),
+        )
+        .await
+    }
+
+    pub(crate) async fn decide(&self, query: Vec<u8>) -> Result<Option<String>> {
+        let router = self
+            .refiner()
+            .ok_or_else(|| anyhow::anyhow!("refiner is disabled"))?;
+        self.verify_refiner_model(&router.decision_model).await?;
+        let target = self.target(0);
+        let mut request = target
+            .http
+            .post(format!(
+                "{}/v1/chat/completions",
+                target.upstream.trim_end_matches('/')
+            ))
+            .header("content-type", "application/json")
+            .body(query);
+        if !target.api_key.is_empty() {
+            request = request.bearer_auth(target.api_key);
+        }
+        let mut response = request.send().await?.error_for_status()?;
+        let mut body = Vec::new();
+        while let Some(bytes) = response.chunk().await? {
+            ensure!(
+                body.len() + bytes.len() <= 128 * 1024,
+                "decision response too large"
+            );
+            body.extend_from_slice(&bytes);
+        }
+        router.select(&serde_json::from_slice(&body)?)
+    }
+
     /// Media requests use the assigned service, including when it is unavailable.
     pub fn media_backend(&self, method: &str, path: &str) -> Option<usize> {
         let handles: fn(&Backend) -> bool = match (method, path) {
@@ -292,6 +345,15 @@ impl Routes {
                 if !(managed.is_some() && *index == 0) && !taken {
                     data.push(model.clone());
                 }
+            }
+        }
+        if let Some(router) = self.refiner() {
+            data.retain(|entry| entry["id"] != router.id);
+            if managed.as_ref().is_some_and(|s| router.available(s)) {
+                data.push(
+                    self.with_card(serde_json::json!({"id":router.id,"object":"model",
+                    "owned_by":"k-lani-link","capability":"chat"})),
+                );
             }
         }
         if let Some(roles) = &self.roles_only {

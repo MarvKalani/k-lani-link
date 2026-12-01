@@ -1,5 +1,6 @@
 //! The operator's model catalog for the supervisor: which files may be loaded, under which
 //! IDs and with which settings. Nothing in it reaches the supervisor from a client.
+pub use crate::on_demand::model_id;
 use anyhow::{Result, bail, ensure};
 use serde_json::{Map, Number, Value};
 use std::path::Path;
@@ -15,7 +16,7 @@ const BASALT_ONLY: [&str; 7] = [
     "answer_room",
     "fit_max_tokens",
 ];
-const COMMON: [&str; 9] = [
+const COMMON: [&str; 10] = [
     "id",
     "engine",
     "path",
@@ -25,6 +26,7 @@ const COMMON: [&str; 9] = [
     "prefill",
     "reasoning_budget_tokens",
     "kv",
+    "lora_adapter",
 ];
 const PREFILL_AUTO: [&str; 4] = ["auto", "auto:8192", "auto:16384", "auto:32768"];
 /// Basalt's sampling defaults a catalog may set, with the values each accepts.
@@ -69,6 +71,8 @@ pub struct Profile {
     pub reasoning_budget_tokens: i64,
     /// llama.cpp only.
     pub kv: String,
+    /// Optional local llama.cpp GGUF adapter for this base model.
+    pub lora_adapter: Option<String>,
     pub expert_profile: Option<String>,
     pub resident: bool,
     pub prefill_cpu_share: Option<Number>,
@@ -97,20 +101,6 @@ impl Catalog {
     pub fn get(&self, id: &str) -> Option<&Profile> {
         self.models.iter().find(|m| m.id == id)
     }
-}
-
-/// An operator alias such as `coder` or `Mellum2.1-12B-Q8_0`: never a path.
-pub fn model_id(value: &str) -> bool {
-    let mut bytes = value.bytes();
-    let first_ok = bytes
-        .next()
-        .is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
-    first_ok
-        && value.len() <= 64
-        && !value.contains("..")
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
 }
 
 fn integer(value: &Value) -> Option<i64> {
@@ -191,6 +181,15 @@ fn profile(row: &Value) -> Result<Profile> {
         bail!("invalid local model")
     };
     ensure!(model_id(id) && absolute_file(path), "invalid local model");
+    let lora_adapter = match row.get("lora_adapter") {
+        None => None,
+        Some(Value::String(file))
+            if engine == Engine::Llama && file.ends_with(".gguf") && absolute_file(file) =>
+        {
+            Some(file.clone())
+        }
+        Some(_) => bail!("a LoRA adapter requires llama.cpp and an existing absolute GGUF file"),
+    };
     if engine != Engine::Basalt {
         ensure!(
             !BASALT_ONLY.iter().any(|k| row.contains_key(*k)),
@@ -290,6 +289,7 @@ fn profile(row: &Value) -> Result<Profile> {
         prefill,
         reasoning_budget_tokens,
         kv,
+        lora_adapter,
         expert_profile,
         resident,
         prefill_cpu_share,

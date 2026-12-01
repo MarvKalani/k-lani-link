@@ -1,6 +1,6 @@
-use crate::{config::Config, peer, routing::Routes, tunnel::Tunnel};
+use crate::{config::Config, peer, refiner::AutoRoute, routing::Routes, tunnel::Tunnel};
 use anyhow::{Result, ensure};
-use futures_util::StreamExt;
+use futures_util::{FutureExt, StreamExt, future::BoxFuture};
 use k_lani_link_protocol::{
     ANTHROPIC_VERSION, Api, CHUNK_BYTES, Frame, LARGE_RESPONSE_WINDOW, MAX_BODY_BYTES,
     MAX_CONTROL_BODY_BYTES, MODEL_CARD_PATH, RESPONSE_WINDOW, STEERING_REQUESTS, UPLOAD_SECONDS,
@@ -25,6 +25,7 @@ struct Upload {
     control: bool,
     /// With `load_on_demand`: the model the request names.
     model: Option<String>,
+    auto_route: AutoRoute,
 }
 /// With `load_on_demand`, whether a queued request can go to the backend as it is.
 enum Want {
@@ -377,13 +378,24 @@ async fn serve_with(config: &Config, mut peer: Tunnel, registry: &mut Registry) 
         });
     };
     ask(&mut asking, &mut asked);
+    // Classification holds the loaded decision model until the request is resolved or
+    // cancelled. Its original upload stays in the bounded queue and keeps its deadline.
+    let mut deciding: Option<(u64, BoxFuture<'static, Result<Option<String>>>)> = None;
     loop {
+        if deciding
+            .as_ref()
+            .is_some_and(|(id, _)| !queue.iter().any(|u| u.id == *id))
+        {
+            deciding = None;
+        }
         // FIFO admission: a management operation drains earlier requests and prevents
         // later ones from entering the backend until the operation has completed. With load
         // on demand, a request for another model waits until the running ones are done,
         // then the swap runs like a management operation. Requests for the loaded model may
         // overtake it a bounded number of times, so each model's requests run together.
-        while let Some(front) = queue.front() {
+        while deciding.is_none()
+            && let Some(front) = queue.front()
+        {
             // A request that steers a running reply goes first and past every limit: it
             // exists to change what is already running.
             let steering = queue
@@ -440,6 +452,39 @@ async fn serve_with(config: &Config, mut peer: Tunnel, registry: &mut Registry) 
                     }
                 }
             };
+            if matches!(
+                queue[index].auto_route,
+                AutoRoute::Decide { .. } | AutoRoute::Clarify { .. }
+            ) {
+                let Some(snapshot) = models.as_ref() else {
+                    ask(&mut asking, &mut asked);
+                    break;
+                };
+                if !routes
+                    .refiner()
+                    .is_some_and(|router| router.available(snapshot))
+                {
+                    let upload = queue.remove(index).unwrap();
+                    reject(
+                        peer.tx(),
+                        upload.id,
+                        503,
+                        "the refiner routing models are unavailable",
+                    )
+                    .await?;
+                    continue;
+                }
+            }
+            let upload = &mut queue[index];
+            if let AutoRoute::Decide { query, .. } = &mut upload.auto_route {
+                if !registry.jobs.is_empty() {
+                    break;
+                }
+                let query = std::mem::take(query);
+                let routes = routes.clone();
+                deciding = Some((upload.id, async move { routes.decide(query).await }.boxed()));
+                break;
+            }
             let upload = queue.remove(index).unwrap();
             let id = upload.id;
             let control = upload.control;
@@ -509,6 +554,32 @@ async fn serve_with(config: &Config, mut peer: Tunnel, registry: &mut Registry) 
         }
         tokio::select! {
             _ = closed.cancelled() => break,
+            (id, result) = async {
+                let (id, future) = deciding.as_mut().unwrap();
+                (*id, future.await)
+            }, if deciding.is_some() => {
+                deciding = None;
+                let Some(index) = queue.iter().position(|u| u.id == id) else { continue };
+                let upload = &mut queue[index];
+                match result {
+                    Ok(Some(worker)) => {
+                        let mut body: serde_json::Value = serde_json::from_slice(&upload.body)?;
+                        body["model"] = serde_json::json!(worker);
+                        upload.body = serde_json::to_vec(&body)?;
+                        upload.model = Some(worker);
+                        upload.auto_route = AutoRoute::Worker;
+                    }
+                    Ok(None) => {
+                        let AutoRoute::Decide { stream, .. } = upload.auto_route else { unreachable!() };
+                        upload.model = None;
+                        upload.auto_route = AutoRoute::Clarify { stream };
+                    }
+                    Err(_) => {
+                        queue.remove(index);
+                        reject(peer.tx(), id, 503, "the refiner decision model could not answer").await?;
+                    }
+                }
+            }
             Some((id, serial)) = registry.done.recv() => {
                 if let Some(job) = registry.jobs.get(&id) && job.serial == serial {
                     // An operator's own load or unload changes which model is loaded.
@@ -594,7 +665,7 @@ async fn serve_with(config: &Config, mut peer: Tunnel, registry: &mut Registry) 
                         } else if occupied >= capacity {
                             reject(peer.tx(), id, 429, "request capacity exhausted").await?;
                         } else {
-                            uploads.insert(id, Upload { id, method, path, content_type, body: vec![], started: Instant::now(), control, model: None });
+                            uploads.insert(id, Upload { id, method, path, content_type, body: vec![], started: Instant::now(), control, model: None, auto_route: AutoRoute::Direct });
                         }
                     }
                     Frame::Data { data, .. } => {
@@ -610,9 +681,24 @@ async fn serve_with(config: &Config, mut peer: Tunnel, registry: &mut Registry) 
                             if upload.control && !control_body_valid(&upload.method, &upload.body) {
                                 reject(peer.tx(), id, 400, "invalid model control command").await?;
                             } else {
-                                if managed.is_some() && !upload.control
-                                    && routes.media_backend(&upload.method, &upload.path).is_none() {
-                                    upload.model = crate::on_demand::requested(&upload.body);
+                                if managed.is_some() && !upload.control && upload.content_type.is_none() {
+                                    let model = crate::on_demand::requested(&upload.body);
+                                    if let Some(router) = routes.refiner().filter(|r| Some(r.id.as_str()) == model.as_deref()) {
+                                        if upload.method != "POST" || !matches!(upload.path.as_str(), "/v1/chat/completions" | "/v1/responses") {
+                                            reject(peer.tx(), id, 400, "the refiner router serves Chat Completions and Responses").await?;
+                                            continue;
+                                        }
+                                        let Ok(stage) = router.prepare(&upload.path, &upload.body) else {
+                                            reject(peer.tx(), id, 400, "invalid refiner chat request").await?;
+                                            continue;
+                                        };
+                                        if matches!(stage, AutoRoute::Decide { .. }) {
+                                            upload.model = Some(router.decision_model.clone());
+                                        }
+                                        upload.auto_route = stage;
+                                    } else if routes.media_backend(&upload.method, &upload.path).is_none() {
+                                        upload.model = model;
+                                    }
                                 }
                                 queue.push_back(upload);
                             }
@@ -716,10 +802,21 @@ async fn respond(
     status: u16,
     body: &[u8],
 ) -> Result<()> {
+    respond_as(tx, credits, id, status, "application/json", body).await
+}
+
+async fn respond_as(
+    tx: &mpsc::Sender<Frame>,
+    credits: Arc<Semaphore>,
+    id: u64,
+    status: u16,
+    content_type: &str,
+    body: &[u8],
+) -> Result<()> {
     tx.send(Frame::Response {
         id,
         status,
-        content_type: "application/json".into(),
+        content_type: content_type.into(),
     })
     .await?;
     for bytes in body.chunks(CHUNK_BYTES) {
@@ -747,6 +844,13 @@ async fn forward(
     credits: Arc<Semaphore>,
 ) -> Result<()> {
     let id = upload.id;
+    if let AutoRoute::Clarify { stream } = upload.auto_route {
+        let router = routes
+            .refiner()
+            .ok_or_else(|| anyhow::anyhow!("refiner is disabled"))?;
+        let (kind, body) = router.reply(&upload.path, stream, id);
+        return respond_as(tx, credits, id, 200, kind, &body).await;
+    }
     if routes.lists_models() && upload.method == "GET" && upload.path == "/v1/models" {
         let body = routes.model_list().await?;
         return respond(tx, credits, id, 200, &body).await;
@@ -769,9 +873,10 @@ async fn forward(
         return respond(tx, credits, id, 403, &body).await;
     }
     let media = routes.media_backend(&upload.method, &upload.path);
-    let index = match media {
-        Some(index) => index,
-        None => routes.choose(&upload.body).await,
+    let index = match (&upload.auto_route, media) {
+        (AutoRoute::Worker, _) => 0,
+        (_, Some(index)) => index,
+        (_, None) => routes.choose(&upload.body).await,
     };
     if media.is_none()
         && let Some((status, message)) = routes.managed_refusal(index, &upload.body)
@@ -784,7 +889,13 @@ async fn forward(
     let target = routes.target(index);
     // Recheck before each request: a restarted backend must not silently resume logging.
     // This is a configuration interlock, not remote attestation of arbitrary software.
-    routes.verify(index).await?;
+    if matches!(upload.auto_route, AutoRoute::Worker) {
+        routes
+            .verify_refiner_model(upload.model.as_deref().expect("selected worker"))
+            .await?;
+    } else {
+        routes.verify(index).await?;
+    }
     let anthropic = route_api(&upload.method, &upload.path) == Some(Api::Anthropic);
     let method = reqwest::Method::from_bytes(upload.method.as_bytes())?;
     let url = format!("{}{}", target.upstream.trim_end_matches('/'), upload.path);
@@ -907,6 +1018,7 @@ mod tests {
             started: Instant::now(),
             control: false,
             model: None,
+            auto_route: AutoRoute::Direct,
         };
         let credits = Arc::new(Semaphore::new(RESPONSE_WINDOW));
         let (tx, mut rx) = mpsc::channel(RESPONSE_WINDOW + 4);
@@ -1045,6 +1157,7 @@ mod tests {
             started: Instant::now(),
             control: false,
             model: None,
+            auto_route: AutoRoute::Direct,
         };
         let credits = Arc::new(Semaphore::new(RESPONSE_WINDOW));
         let (tx, mut rx) = mpsc::channel(64);

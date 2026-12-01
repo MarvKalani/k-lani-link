@@ -1,0 +1,34 @@
+# Use with deploy/compose.yaml. All model and adapter files are supplied by the host.
+x-model-file: &model-file
+  type: bind
+  read_only: true
+  bind: {create_host_path: false}
+
+services:
+  basalt:
+    entrypoint: [/usr/local/bin/k-lani-link, backend, supervise]
+    command: []
+    mem_limit: ${LINK_BACKEND_MEMORY:-20g}
+    memswap_limit: ${LINK_BACKEND_MEMORY:-20g}
+    volumes:
+      - <<: *model-file
+        source: ${LINK_MODEL_CATALOG:-./managed/refiner-models.example.json}
+        target: /run/secrets/models.json
+      - <<: *model-file
+        source: ${BASALT_MODEL_PATH:?Set the local Inkling GSQ base GGUF}
+        target: /models/inkling-base.gguf
+      - <<: *model-file
+        source: ${LINK_KNOWLINE_MODEL:?Set the local KnowLine GGUF}
+        target: /models/knowline55.gguf
+      - <<: *model-file
+        source: ${LINK_REFINER_ADAPTERS:?Set the local inkling_rust_lora directory}/adapter-v1/rust-msrv-r8.gguf
+        target: /models/refiner-v1.gguf
+      - <<: *model-file
+        source: ${LINK_REFINER_ADAPTERS:?Set the local inkling_rust_lora directory}/adapter-v2/rust-msrv-r8.gguf
+        target: /models/refiner-v2.gguf
+      - <<: *model-file
+        source: ${LINK_REFINER_ADAPTERS:?Set the local inkling_rust_lora directory}/adapter-v3/rust-msrv-r16.gguf
+        target: /models/refiner-v3.gguf
+      - <<: *model-file
+        source: ${LINK_REFINER_ADAPTERS:?Set the local inkling_rust_lora directory}/adapter-v4/rust-msrv-r16.gguf
+        target: /models/refiner-v4.gguf

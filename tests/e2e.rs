@@ -123,6 +123,7 @@ fn config(signaling_url: String, upstream: String) -> Config {
         management_token_file: None,
         model_control_socket: None,
         load_on_demand: false,
+        refiner_router: None,
     }
 }
 

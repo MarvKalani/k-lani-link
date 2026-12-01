@@ -359,6 +359,34 @@ fn expert_profiles_require_existing_absolute_files_and_basalt() {
 }
 
 #[tokio::test]
+async fn llama_loads_only_the_operators_local_adapter() {
+    let mut fixture = Fixture::new();
+    let adapter = fixture.root.join("refiner.gguf");
+    std::fs::write(&adapter, b"fixture").unwrap();
+    assert!(fixture.refused(|doc| doc["models"][0]["lora_adapter"] = json!(adapter)));
+    for path in [
+        json!("relative.gguf"),
+        json!(fixture.root.join("missing.gguf")),
+        json!(fixture.root.join("pack.basalt")),
+        Value::Null,
+    ] {
+        assert!(fixture.refused(|doc| doc["models"][3]["lora_adapter"] = path));
+    }
+    fixture.doc["models"][3]["lora_adapter"] = json!(adapter);
+    let fake = Fake::default();
+    let mut manager = fixture.manager(&fake);
+    let (status, state) = load(&mut manager, "Mellum2.1-Q8_0").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        value_of(&fake.last().args, "--lora").as_deref(),
+        adapter.to_str()
+    );
+    assert!(!state.to_string().contains("refiner.gguf"));
+    let remote = json!({"action":"load","model":"Mellum2.1-Q8_0","lora_adapter":"/untrusted.gguf"});
+    assert_eq!(manager.command(&remote).await.0, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn operator_performance_profile_reaches_the_backend_but_not_the_remote_api() {
     let mut fixture = Fixture::new();
     for (key, value) in [
