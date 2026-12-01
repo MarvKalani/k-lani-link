@@ -113,13 +113,13 @@ alone is not equivalent to the tested `network=none` Basalt deployment.
 
 ## Basalt and Maya
 
-Pinned Basalt exposes `--parallel` (1–8), backed by native `--batch`. By default,
-the total `--max-context` is shared across slots: 262,144 / 4 gives 65,536 tokens
-per slot. `--slot-full-context` gives every slot the full capacity, at greater
-memory cost. Its normal server has load/unload and status routes, but our privacy
-patch disables them. k-lani-link's route allowlist also rejects management calls.
-Sources: [pinned serving code](https://github.com/jesdga95/basalt/tree/v0.5.7/serve)
-and [configuration](https://github.com/jesdga95/basalt/blob/v0.5.7/docs/configuration/index.md).
+Basalt v0.6.0 configures `--max-context` per slot and uses a shared KV pool by default.
+Link's managed catalog supports up to eight slots. For multi-slot profiles, the
+supervisor uses fixed per-slot caches. `slot_full_context` grants each slot the
+catalog's full context when enabled and divides the context evenly when disabled.
+The privacy patch disables Basalt's administration and status routes.
+k-lani-link's route allowlist also rejects management calls.
+[Basalt configuration](https://github.com/jesdga95/basalt/blob/v0.6.0/docs/configuration/index.md)
 
 [Maya v1.1.34](https://github.com/mw00/project-maya/releases/tag/v1.1.34) adds
 the CYBER-FROST Qwen3.8 path. Its `--parallel` support applies to GLM, DeepSeek

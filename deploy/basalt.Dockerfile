@@ -1,6 +1,6 @@
 # llama.cpp for GGUF models in the managed catalog (deploy/managed). Pinned by digest; it
-# brings its own CUDA 12 libraries, which only its process loads. server-cuda-b12767.
-FROM ghcr.io/ggml-org/llama.cpp@sha256:d3160910fcaebaf9a6223a5cb7ca8305b5530af2c740884b0ec3789761580273 AS llama
+# brings its own CUDA 12 libraries, which only its process loads. server-cuda12-v1.1.0.
+FROM ghcr.io/ggml-org/llama.cpp@sha256:207146b5b2f008987416fe51ea6e16a1cefb3d5385742ed03223f0f25fec09a2 AS llama
 RUN mkdir -p /opt/llama/lib && cp -a /app/. /opt/llama/ \
     && cp -L /usr/local/cuda/lib64/libcudart.so.12 /usr/local/cuda/lib64/libcublas.so.12 \
        /usr/local/cuda/lib64/libcublasLt.so.12 /lib/x86_64-linux-gnu/libnccl.so.2 /opt/llama/lib/ \
@@ -8,7 +8,7 @@ RUN mkdir -p /opt/llama/lib && cp -a /app/. /opt/llama/ \
 
 # The supervisor, entrypoint and health probe: k-lani-link itself, statically linked so it
 # runs on the CUDA image's own libc. No interpreter of ours ships in the image.
-FROM rust:1.100.0-slim-trixie@sha256:6f14b2b4b278ec0d50aa1d69541c304ce0f95e0f6268487aa9924af1c2e9aebe AS link
+FROM rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS link
 RUN apt-get update && apt-get install -y --no-install-recommends musl-tools cmake g++ pkg-config \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /source
@@ -51,14 +51,14 @@ COPY --from=basalt_source /tests ./tests
 COPY --from=basalt_source /tools ./tools
 # Depend on the serving stage while keeping the native input independent of the Python patch.
 RUN --mount=type=bind,from=serving,source=/opt/basalt/CMakeLists.txt,target=/tmp/basalt-source.cmake \
-    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBASALT_MODELS=all \
     && cmake --build build --target basalt -j "$BUILD_JOBS" \
     && rm -rf build
 
 # Basalt links cudart and cuBLAS. The base carries cudart; copy the two cuBLAS
 # runtime libraries from the build toolkit. llama.cpp keeps its own CUDA 12 libraries.
 FROM cuda-base AS runtime
-ARG BASALT_REVISION=400b411c58031d064812ea21a259b2381acdaa3e
+ARG BASALT_REVISION=111b050dac1f1ab2c561b57815cfb6791e0ab31f
 LABEL io.k-lani.basalt.revision="${BASALT_REVISION}"
 RUN apt-get update && apt-get install -y --no-install-recommends python3 libstdc++6 libgomp1 ca-certificates \
     && apt-get clean && rm -rf /var/lib/apt/lists/*

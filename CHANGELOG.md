@@ -7,12 +7,15 @@ tagged versions and downloads are listed on
 
 ## Unreleased
 
-- The Basalt backend builds v0.5.7 with rebased privacy and numeric-metrics
-  patches, and the bundled llama.cpp CUDA server image is `b12767`. In privacy mode
-  Basalt's new persistent token totals are neither counted nor written to a file, and
+- The Basalt backend builds v0.6.0 with rebased privacy and numeric-metrics
+  patches. The bundled llama.cpp CUDA server image is `server-cuda12-v1.1.0`.
+  The supervisor translates managed catalog contexts to v0.6.0's per-slot limits.
+  In privacy mode Basalt skips counting and writing persistent token totals, and
   its Unix socket no longer fails on 0.5.7's TCP-only `TCP_NODELAY` setting.
   `upstream-tests.patch` corrects a Basalt test that failed whenever the test runner
   was pid 7, as in a container build, which had stopped the image build since 0.5.5.
+- Recommend Inkling 2 Mini for local chat and tool calls. The managed model guide
+  has a catalog entry for the Apache 2.0 Basalt pack.
 - Harden the PHP relay's request-body reader (`KLaniRelay::readStream`) against
   unbounded memory growth (`CVE-2026-129289`) and document patched PHP minimum
   versions (`8.2.36` / `8.3.37` / `8.4.28` / `8.5.13`) and `session.upload_progress.enabled = 0`.

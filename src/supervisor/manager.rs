@@ -54,6 +54,8 @@ pub struct Settings {
     pub basalt: Vec<String>,
     /// Basalt 0.3.3 and later accept a token reserve in place of a Boolean switch.
     pub basalt_answer_room_value: bool,
+    /// Basalt 0.6 uses a per-request context limit and a shared KV pool by default.
+    pub basalt_kv_pool: bool,
     pub llama: Vec<String>,
     pub metrics: bool,
     pub timeout: Duration,
@@ -63,11 +65,12 @@ pub struct Settings {
 }
 impl Settings {
     pub fn production(runtime: PathBuf, metrics: bool, require_no_swap: bool) -> Self {
+        let options = std::fs::read_to_string(super::BASALT_OPTIONS).unwrap_or_default();
         Self {
             runtime,
             basalt: BASALT.iter().map(|s| (*s).to_owned()).collect(),
-            basalt_answer_room_value: std::fs::read_to_string(super::BASALT_OPTIONS)
-                .is_ok_and(|options| options.contains("type=answer_room")),
+            basalt_answer_room_value: options.contains("type=answer_room"),
+            basalt_kv_pool: options.contains("\"--kv-pool\""),
             llama: vec![LLAMA.to_owned()],
             metrics,
             timeout: Duration::from_secs(180),
@@ -204,6 +207,11 @@ pub fn launch_args(settings: &Settings, profile: &Profile) -> Vec<String> {
             ]);
         }
         Engine::Basalt => {
+            let context = if settings.basalt_kv_pool {
+                profile.context_per_slot()
+            } else {
+                profile.context_tokens
+            };
             args = settings.basalt.clone();
             args.extend([
                 s("--model"),
@@ -220,7 +228,7 @@ pub fn launch_args(settings: &Settings, profile: &Profile) -> Vec<String> {
                 s("--parallel"),
                 profile.parallel.to_string(),
                 s("--max-context"),
-                profile.context_tokens.to_string(),
+                context.to_string(),
                 s("--kv"),
                 s("int8"),
                 s(if profile.resident {
@@ -236,7 +244,11 @@ pub fn launch_args(settings: &Settings, profile: &Profile) -> Vec<String> {
                 s("--reasoning-budget-tokens"),
                 profile.reasoning_budget_tokens.to_string(),
             ]);
-            if profile.slot_full_context {
+            if settings.basalt_kv_pool {
+                if profile.parallel > 1 {
+                    args.push(s("--no-kv-pool"));
+                }
+            } else if profile.slot_full_context {
                 args.push(s("--slot-full-context"));
             }
             if let Some(file) = &profile.expert_profile {

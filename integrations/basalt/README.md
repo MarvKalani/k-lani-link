@@ -29,8 +29,8 @@ diese Dateien auf tmpfs und der Server hat gar kein Netzwerkinterface.
 
 ## Updates
 
-Der aktuelle Quellstand ist [Basalt v0.5.7](https://github.com/jesdga95/basalt/releases/tag/v0.5.7)
-mit Commit `400b411c58031d064812ea21a259b2381acdaa3e`. Das Image
+Der aktuelle Quellstand ist [Basalt v0.6.0](https://github.com/jesdga95/basalt/releases/tag/v0.6.0)
+mit Commit `111b050dac1f1ab2c561b57815cfb6791e0ab31f`. Das Image
 vermerkt den Quellstand als `io.k-lani.basalt.revision`. Wer
 `BASALT_SOURCE_CONTEXT` überschreibt, setzt `BASALT_REVISION` auf den dazugehörigen Commit.
 
@@ -76,7 +76,7 @@ kein interaktiver Chat-Test.
 Der [Basalt-Workflow](../../.github/workflows/basalt.yml) prüft täglich den
 neuesten stabilen Upstream-Tag. Manuell lässt sich auch ein bestimmter Tag
 auswählen. Änderungen an der Integration werden gegen `BASE_COMMIT` geprüft.
-Der Build bindet den Upstream-Commit fest, wendet beide Patches an und führt
+Der Build bindet den Upstream-Commit fest, wendet die Integrationspatches an und führt
 die Basalt-Server-Suite aus. Für GPU-Tests gilt der separate lokale Test mit
 einem vorhandenen Modell.
 

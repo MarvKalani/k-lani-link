@@ -287,6 +287,9 @@ reservations; a code consumed by an established tunnel still stays consumed.
 The recorded demo ran both peers on one host;
 it does not establish performance between independent Internet connections.
 
+We recommend Inkling 2 Mini under Apache 2.0 for local chat and tool calls.
+The catalog entry uses a Basalt pack supplied on the backend computer. [Setup](deploy/managed/README.md#inkling-2-mini)
+
 Changes are recorded in [CHANGELOG.md](CHANGELOG.md). Tagged versions and their
 downloadable assets belong on [GitHub Releases](https://github.com/MarvKalani/k-lani-link/releases).
 Portable builds have their own native CI checks;

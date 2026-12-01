@@ -49,6 +49,7 @@ impl Fixture {
             runtime: self.root.clone(),
             basalt: vec!["fake-basalt".into()],
             basalt_answer_room_value: true,
+            basalt_kv_pool: false,
             llama: vec![self.root.join("llama-server").display().to_string()],
             metrics: false,
             timeout: Duration::from_millis(800),
@@ -158,7 +159,9 @@ impl Launcher for Fake {
                 ],
             )
         } else {
-            let full = args.iter().any(|a| a == "--slot-full-context");
+            let full = args
+                .iter()
+                .any(|a| a == "--slot-full-context" || a == "--no-kv-pool");
             let context = number_of(args, "--max-context");
             let unsafe_log = alias == "unsafe";
             (
@@ -277,18 +280,26 @@ async fn backend_without_privacy_is_stopped_and_not_reported_as_loaded() {
 }
 
 #[tokio::test]
-async fn a_context_split_across_slots_is_checked_per_slot() {
-    let fixture = Fixture::new();
-    let fake = Fake::default();
-    let mut manager = fixture.manager(&fake);
-    // The fake reports what it was started with; a profile that splits the context
-    // per slot must see exactly that split back.
-    manager.catalog.models[0].slot_full_context = false;
-    assert_eq!(load(&mut manager, "alpha").await.0, StatusCode::OK);
-    assert_eq!(
-        manager.snapshot().await["models"][0]["context_per_slot"],
-        131072
-    );
+async fn basalt_context_is_checked_per_slot() {
+    for (kv_pool, full, per_slot) in [
+        (false, false, 131072),
+        (true, false, 131072),
+        (true, true, 262144),
+    ] {
+        let fixture = Fixture::new();
+        let fake = Fake::default();
+        let mut manager = fixture.manager(&fake);
+        manager.settings.basalt_kv_pool = kv_pool;
+        manager.catalog.models[0].slot_full_context = full;
+        assert_eq!(load(&mut manager, "alpha").await.0, StatusCode::OK);
+        assert_eq!(
+            manager.snapshot().await["models"][0]["context_per_slot"],
+            per_slot
+        );
+        let args = fake.last().args;
+        assert_eq!(args.iter().any(|arg| arg == "--no-kv-pool"), kv_pool);
+        assert!(!args.iter().any(|arg| arg == "--slot-full-context"));
+    }
 }
 
 #[tokio::test]

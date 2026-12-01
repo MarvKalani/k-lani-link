@@ -59,6 +59,42 @@ not evidence that two full contexts fit a particular GPU. The supervisor checks
 the engine's actual model, slot count and context before reporting success;
 it refuses a silent fallback to fewer slots. Reduce the profile if it does not fit.
 
+### Inkling 2 Mini
+
+We recommend Thinking Machines Lab's Inkling 2 Mini for local chat and tool use
+with Basalt. The original weights and the 19.6 GB `Inkling-2-Mini-NVFP4-MX8.basalt`
+pack are listed under Apache 2.0. [Original model](https://huggingface.co/thinkingmachines/Inkling-2-Mini)
+· [Basalt pack](https://huggingface.co/jesdga/Inkling-2-Mini-Basalt)
+
+On the backend computer, provide the `.basalt` file locally. With Basalt 0.6.0,
+add this object to the `models` array of your private catalog. One slot and a
+16,384-token context are starting settings for a 16 GB Blackwell card. Allow
+room in `LINK_BACKEND_MEMORY` and system RAM for the experts that spill from
+VRAM. [Basalt model guide](https://github.com/jesdga95/basalt/blob/v0.6.0/docs/models/inkling2.md)
+
+```json
+{
+  "id": "inkling2-mini",
+  "path": "/models/inkling2-mini.basalt",
+  "context_tokens": 16384,
+  "parallel": 1,
+  "fit_max_tokens": true
+}
+```
+
+Add the model to the `basalt` service through a private Compose override.
+
+```yaml
+services:
+  basalt:
+    volumes:
+      - /absolute/local/path/Inkling-2-Mini-NVFP4-MX8.basalt:/models/inkling2-mini.basalt:ro
+```
+
+Load `inkling2-mini` with the model control command below or enable
+`load_on_demand` on the host. The client can then select `inkling2-mini` from
+`/v1/models` and use it in the `model` field of an OpenAI-compatible request.
+
 ### Basalt performance settings
 
 The example catalog uses `memory_mode: "resident"` and `prefill: "auto"`.

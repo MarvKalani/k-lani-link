@@ -1,5 +1,5 @@
 diff --git a/serve/tests/test_vram.py b/serve/tests/test_vram.py
-index e1eea53f..7ec777a8 100644
+index e1eea53..7ec777a 100644
 --- a/serve/tests/test_vram.py
 +++ b/serve/tests/test_vram.py
 @@ -1,4 +1,5 @@

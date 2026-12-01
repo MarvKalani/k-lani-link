@@ -297,6 +297,9 @@ einen aufgebauten Tunnel verbrauchter Code bleibt verbraucht. In der
 aufgezeichneten Demo liefen beide Gegenstellen auf einem Host; daraus lässt
 sich keine Leistung einer Verbindung zwischen zwei entfernten Netzen ableiten.
 
+Für lokalen Chat und Tool-Aufrufe empfehlen wir Inkling 2 Mini unter Apache 2.0.
+Der Katalogeintrag verwendet ein lokal bereitgestelltes Basalt-Pack. [Einrichtung](deploy/managed/README.md#inkling-2-mini)
+
 Änderungen stehen in [CHANGELOG.md](CHANGELOG.md). Versionen mit Git-Tag und
 Downloads gehören auf [GitHub Releases](https://github.com/MarvKalani/k-lani-link/releases).
 Portable Builds haben eigene native CI-Prüfungen;
