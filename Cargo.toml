@@ -53,7 +53,7 @@ log = { version = "0.4", features = ["max_level_off", "release_max_level_off"] }
 url = "2"
 webpki-roots = "1"
 webrtc = "0.21.1"
-spake2 = "0.4"
+spake2 = { version = "=0.5.0-pre.0", features = ["getrandom"] }
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
 hkdf = "0.13"
 
