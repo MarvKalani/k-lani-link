@@ -7,6 +7,18 @@ tagged versions and downloads are listed on
 
 ## Unreleased
 
+## 1.2612.7
+
+- Upgrade the pinned Basalt backend source and rebased privacy/numeric-metrics
+  patches to Basalt `v0.7.1` (`7f065b409ba365db6a44ad12d9b7e2fac203439d`),
+  covering Qwen4-35B-A3B decode/concurrency and the `Shared`/`Registry` server
+  architecture.
+- Load SHA-256 verified per-model enhancement packs (`enhancements_dir` +
+  `apply_prompt_enhancer`) exported from `k-lani-modelrefiner`, applying
+  non-overriding verified sampling defaults and optional `prompt_enhancer.md`
+  system instructions on Chat Completions and Responses.
+- Update both Cargo lockfiles to `serde_json` 1.0.157 for
+  `RUSTSEC-2026-0649` / `RUSTSEC-2026-0650`.
 - The managed host can serve local GGUF LoRA refinements and KnowLine through
   the existing OpenAI URL. An optional router selects a worker on the host or
   returns a clarification in Chat Completions and Responses, including streams.

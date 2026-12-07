@@ -1434,7 +1434,7 @@ dependencies = [
 
 [[package]]
 name = "k-lani-link"
-version = "1.2611.18-preview.1"
+version = "1.2612.7"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -1487,7 +1487,7 @@ dependencies = [
 
 [[package]]
 name = "k-lani-link-protocol"
-version = "1.2611.18-preview.1"
+version = "1.2612.7"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",

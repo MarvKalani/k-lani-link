@@ -1,6 +1,6 @@
 [package]
 name = "k-lani-link-protocol"
-version = "1.2611.18-preview.1"
+version = "1.2612.7"
 edition = "2024"
 rust-version = "1.99"
 publish = false
