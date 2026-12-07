@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "model_id": "qwen4-q8-broken",
+  "name": "Qwen4-35B-A3B-UD-Q8_K_XL (samurai-hps)",
+  "identity": "Community Basalt pack `samurai-hps/Qwen4-35B-A3B-UD-Q8_K_XL.basalt` (56.59 GiB). Rejected by Basalt `fe03cb21` at load time.",
+  "engines": [
+    "basalt"
+  ],
+  "sampling_defaults": {
+    "temperature": 0.6,
+    "top_p": 0.95,
+    "top_k": 20,
+    "presence_penalty": 0.0
+  },
+  "lora": null,
+  "prompt_enhancer": {
+    "file": "prompt_enhancer.md",
+    "sha256": "12c08042047580ec4e46c9bcf32b0a1cb880a8eb67d2a21fcbab83d7d084ef5c",
+    "mode": "append_system",
+    "enabled_by_default": false
+  },
+  "verified_rules": [
+    {
+      "id": "QWEN4-Q8-BROKEN-PACK",
+      "title": "Reject samurai-hps Qwen4 UD-Q8_K_XL.basalt pack due to invalid layer count header",
+      "applies_to": [
+        "qwen4-q8-broken@basalt"
+      ],
+      "rule": "Exclude samurai-hps/Qwen4-35B-A3B-UD-Q8_K_XL.basalt from benchmark queues until the upstream pack is rebuilt with a valid layer-group header.",
+      "evidence_date": "2026-12-05"
+    }
+  ]
+}

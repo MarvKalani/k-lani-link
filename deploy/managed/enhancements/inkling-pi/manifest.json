@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "model_id": "inkling-pi",
+  "name": "Inkling 2 Mini MX8 + pi-LoRA",
+  "identity": "External rank-32 attention adapter merged into Basalt MX8. GGUF section SHA-256 `73d2facc2fcb\u2026`. The local V1\u2013V4 series targets the output head.",
+  "engines": [
+    "basalt"
+  ],
+  "sampling_defaults": {
+    "temperature": 0.6,
+    "top_p": 0.95,
+    "top_k": 20,
+    "presence_penalty": 0.0
+  },
+  "lora": null,
+  "prompt_enhancer": {
+    "file": "prompt_enhancer.md",
+    "sha256": "5d0f10c0e186caf827664a2ae2c6738efb9d732d5bcc3c6032a7a6fc6a696714",
+    "mode": "append_system",
+    "enabled_by_default": false
+  },
+  "verified_rules": [
+    {
+      "id": "PI-CODING",
+      "title": "Validate pi-LoRA with the intended harness and base pack",
+      "applies_to": [
+        "inkling-pi@basalt"
+      ],
+      "rule": "For reproducing the 36/36 result use the E13 recipe. Recheck the same suite before adopting static upfront language rules. Preserve the baseline and the best and regressed harness configurations.",
+      "evidence_date": "2026-11-29"
+    }
+  ]
+}

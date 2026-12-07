@@ -112,6 +112,14 @@ pub struct Config {
     /// roles), as an absolute path. It may not exist yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings_file: Option<PathBuf>,
+    /// Host only: directory containing SHA-256 verified per-model enhancement packs
+    /// (`index.json` + `<model-id>/{manifest.json, prompt_enhancer.md}`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enhancements_dir: Option<PathBuf>,
+    /// Host only: inject each model's verified `prompt_enhancer.md` into system instructions
+    /// for `/v1/chat/completions` and `/v1/responses` (sampling defaults apply automatically).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub apply_prompt_enhancer: bool,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -618,6 +626,8 @@ pub fn generate_pair(
         model_control_socket: None,
         load_on_demand: false,
         refiner_router: None,
+        enhancements_dir: None,
+        apply_prompt_enhancer: false,
     };
     cfg.validate()?;
     let content = toml::to_string_pretty(&cfg)?;
@@ -733,6 +743,8 @@ pub(crate) mod tests {
             model_control_socket: None,
             load_on_demand: false,
             refiner_router: None,
+            enhancements_dir: None,
+            apply_prompt_enhancer: false,
         }
     }
     #[test]

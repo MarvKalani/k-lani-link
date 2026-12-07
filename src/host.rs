@@ -899,6 +899,11 @@ async fn forward(
     let anthropic = route_api(&upload.method, &upload.path) == Some(Api::Anthropic);
     let method = reqwest::Method::from_bytes(upload.method.as_bytes())?;
     let url = format!("{}{}", target.upstream.trim_end_matches('/'), upload.path);
+    let body = if upload.method == "POST" && upload.content_type.is_none() {
+        routes.apply_enhancements(&upload.path, upload.body)
+    } else {
+        upload.body
+    };
     let mut request = target
         .http
         .request(method, url)
@@ -906,7 +911,7 @@ async fn forward(
             "content-type",
             upload.content_type.as_deref().unwrap_or("application/json"),
         )
-        .body(upload.body);
+        .body(body);
     if !target.api_key.is_empty() {
         request = request.bearer_auth(target.api_key);
     }

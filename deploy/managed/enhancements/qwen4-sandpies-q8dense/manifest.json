@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "model_id": "qwen4-sandpies-q8dense",
+  "name": "Qwen4-35B-A3B OpenUncensored Calib Q8Dense DFlash2",
+  "identity": "Basalt `sandpies/Qwen4-35B-A3B-OpenUncensored-Calib-NVFP4-Q8Dense-DFlash2.basalt` (43.32 GiB), served on Basalt v0.7.0 (`ae8035b9b`).",
+  "engines": [
+    "basalt"
+  ],
+  "sampling_defaults": {
+    "temperature": 0.6
+  },
+  "lora": null,
+  "prompt_enhancer": {
+    "file": "prompt_enhancer.md",
+    "sha256": "cb6b73955ed20a150ad9d37ae148ad775b75507b71d498e8941af4b8b3eec7c4",
+    "mode": "append_system",
+    "enabled_by_default": false
+  },
+  "verified_rules": [
+    {
+      "id": "QWEN4-UNCENSORED-PI-Q8DENSE",
+      "title": "Rank Qwen4 Uncensored pi NVFP4 above Q8Dense and Shockem, but behind base DFlash2 for strict coding",
+      "applies_to": [
+        "qwen4-sandpies-q8dense@basalt"
+      ],
+      "rule": "Use base Qwen4-35B-A3B-NVFP4-DFlash2 as the default coding checkpoint in k-lani-link. When an uncensored Qwen4 checkpoint is required, select fritskarl/Qwen4-35B-A3B-Uncensored-pi-NVFP4 first (highest score and fastest turnaround) over Q8Dense-DFlash2 and Shockem.",
+      "evidence_date": "2026-12-06"
+    }
+  ]
+}

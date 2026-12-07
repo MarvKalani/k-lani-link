@@ -47,6 +47,8 @@ pub struct Routes {
     readmes: HashMap<String, (String, String)>,
     /// With `roles_only` in the settings: the only model IDs clients may list and use.
     roles_only: Option<std::collections::HashSet<String>>,
+    /// Optional SHA-256 verified per-model enhancement packs (`PromptEnhancer` + sampling defaults).
+    enhancements: Option<crate::enhancements::EnhancementStore>,
 }
 
 impl Routes {
@@ -91,10 +93,15 @@ impl Routes {
         let roles_only = settings
             .roles_only
             .then(|| settings.roles.iter().map(|role| role.id()).collect());
+        let enhancements = match &config.enhancements_dir {
+            Some(dir) => Some(crate::enhancements::EnhancementStore::load(dir)?),
+            None => None,
+        };
         Ok(Self {
             cards,
             readmes,
             roles_only,
+            enhancements,
             config: config.clone(),
             primary: client(config.upstream_socket.as_deref())?,
             backends: config
@@ -109,6 +116,13 @@ impl Routes {
 
     pub fn is_routed(&self) -> bool {
         !self.config.backends.is_empty()
+    }
+
+    pub fn apply_enhancements(&self, path: &str, body: Vec<u8>) -> Vec<u8> {
+        match &self.enhancements {
+            Some(store) => store.apply_request(path, body, self.config.apply_prompt_enhancer),
+            None => body,
+        }
     }
 
     pub(crate) fn refiner(&self) -> Option<&crate::refiner::RefinerRouter> {

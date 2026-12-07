@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "model_id": "inkling-v3",
+  "name": "Inkling 2 Mini Refiner V3",
+  "identity": "Rank 16 output head, initialized from V2, selected epoch 3. Safetensors SHA-256 `5dd1a1c313d7\u2026`. llama.cpp activates the GGUF adapter on GSQ. Basalt serves a separately merged MX8 pack.",
+  "engines": [
+    "llama.cpp",
+    "basalt"
+  ],
+  "sampling_defaults": {
+    "temperature": 0.6,
+    "top_p": 0.95,
+    "top_k": 20,
+    "presence_penalty": 0.0
+  },
+  "lora": {
+    "filename": "inkling_rust_lora/adapter-v3/adapter_model.safetensors",
+    "sha256": "5dd1a1c313d7dd276ef2f5149f0d7664abac6a2701463f3aaa00486c22661e9c"
+  },
+  "prompt_enhancer": {
+    "file": "prompt_enhancer.md",
+    "sha256": "6fa76bef5349678123d8c6a85a067e32a52b9d198479f350c2d1dac915114e02",
+    "mode": "append_system",
+    "enabled_by_default": false
+  },
+  "verified_rules": [
+    {
+      "id": "V3-TIMELINE",
+      "title": "Retain the minimum-compiler gate during repair",
+      "applies_to": [
+        "inkling-v3@llama.cpp",
+        "inkling-v3@basalt"
+      ],
+      "rule": "Compile at the declared minimum and inspect the submitted style. Preserve both the initial diff and any change made after compiler feedback.",
+      "evidence_date": "2026-11-30"
+    }
+  ]
+}

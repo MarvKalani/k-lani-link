@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "model_id": "inkling-dq8",
+  "name": "Inkling 2 Mini NVFP4-q8 (DQ8)",
+  "identity": "Basalt `Inkling-2-Mini-NVFP4-q8.basalt`, preset `inkling2_nvfp4_basalt_e2`. This was the plain RustDesk control.",
+  "engines": [
+    "basalt"
+  ],
+  "sampling_defaults": {
+    "presence_penalty": 0.0,
+    "temperature": 0.6,
+    "top_p": 0.95,
+    "top_k": 20
+  },
+  "lora": null,
+  "prompt_enhancer": {
+    "file": "prompt_enhancer.md",
+    "sha256": "c2a5f963016cc9b81a639eba172d93b4372e358cb9d0c94177151607b5d22ac8",
+    "mode": "append_system",
+    "enabled_by_default": false
+  },
+  "verified_rules": [
+    {
+      "id": "QWEN4-SAMPLING-PP0",
+      "title": "Set presence_penalty=0.0 and temperature=0.6 for Qwen4 and Inkling structured coding",
+      "applies_to": [
+        "inkling-dq8@basalt"
+      ],
+      "rule": "Use temperature=0.6, top_p=0.95, top_k=20, and presence_penalty=0.0 for Qwen4-35B-A3B and Inkling-2-Mini coding runs on Basalt. Do not apply nonzero presence_penalty on repetitive XML, Rust, or schema-heavy code, and do not use Model Card temperature=1.0 for precision-sensitive regex or Typst syntax tasks.",
+      "evidence_date": "2026-12-05"
+    },
+    {
+      "id": "QWEN4-SELF-FIX-2R",
+      "title": "Allow up to two guarded self_fix rounds to reach 100% on Qwen4 DFlash2",
+      "applies_to": [
+        "inkling-dq8@basalt"
+      ],
+      "rule": "Enable --self-tests with up to 2 guarded self_fix rounds in generic_harness.py when targeting 100% pass rates on multi-file coding suites. Stop early on self-test PASS or NO_CHANGES_NEEDED and revert any patch that breaks the baseline smoke check.",
+      "evidence_date": "2026-12-05"
+    },
+    {
+      "id": "INKLING-UNBOUND31-DF2",
+      "title": "Prefer base Inkling-2-Mini NVFP4-q8 over Unbound-v3.1 DFlash2 for strict Rust/XML coding",
+      "applies_to": [
+        "inkling-dq8@basalt"
+      ],
+      "rule": "Do not replace base Inkling-2-Mini NVFP4-q8 with Unbound-v3.1 DFlash2 for strict EN-16931 XML or Rust coding pipelines. Reserve Unbound-v3.1 DFlash2 for workflows that explicitly require an uncensored Inkling checkpoint.",
+      "evidence_date": "2026-12-06"
+    }
+  ]
+}

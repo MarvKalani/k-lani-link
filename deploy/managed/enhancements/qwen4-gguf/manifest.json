@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "model_id": "qwen4-gguf",
+  "name": "Qwen4-35B-A3B-UD-IQ2_XXS (GGUF)",
+  "identity": "Unsloth `Qwen4-35B-A3B-UD-IQ2_XXS` (21.8 GiB, 2-shard GGUF), served on `llama.cpp 0570c9701` (RTX 5070 Ti `sm_120`).",
+  "engines": [
+    "llama.cpp",
+    "project-maya"
+  ],
+  "sampling_defaults": {
+    "temperature": 0.6,
+    "top_p": 0.95,
+    "top_k": 20,
+    "presence_penalty": 0.0
+  },
+  "lora": null,
+  "prompt_enhancer": {
+    "file": "prompt_enhancer.md",
+    "sha256": "30a9b7978abcdb3dfd8e1005b6a80cb005daa1c7f8511042926ce10de936febd",
+    "mode": "append_system",
+    "enabled_by_default": false
+  },
+  "verified_rules": [
+    {
+      "id": "QWEN4-LLAMACPP-UB8",
+      "title": "Pin -ub 8 on llama.cpp 0570c9701 sm_120 MoE GGUFs and prefer Basalt for Qwen4",
+      "applies_to": [
+        "qwen4-gguf@llama.cpp"
+      ],
+      "rule": "When running MoE GGUFs on llama.cpp 0570c9701 with sm_120 GPUs, pass -ub 8 until the upstream mmq.cu:344 bug is fixed. Do not route Qwen4-35B-A3B coding workloads to llama.cpp IQ2_XXS when Basalt NVFP4 is available.",
+      "evidence_date": "2026-12-05"
+    },
+    {
+      "id": "QWEN4-ENGINE-BASALT-MAYA-NINFER",
+      "title": "Use Basalt as primary Qwen4 engine on 16 GiB RTX 5070 Ti; Project Maya v1.2.2 is the fastest GGUF fallback while NInfer exceeds 16 GiB VRAM",
+      "applies_to": [
+        "qwen4-gguf@project-maya",
+        "qwen4-gguf@llama.cpp"
+      ],
+      "rule": "Route Qwen4-35B-A3B on 16 GiB Blackwell GPUs to Basalt NVFP4+DFlash2 for production (k-lani-link). When only GGUF quants are available on sm_120, prefer Project Maya v1.2.2 (maya-qwen4moe --backend cuda --kv q8 --drafting on) over llama.cpp 0570c9701. Do not schedule NInfer Qwen4-35B-A3B on 16 GiB cards.",
+      "evidence_date": "2026-12-06"
+    }
+  ]
+}

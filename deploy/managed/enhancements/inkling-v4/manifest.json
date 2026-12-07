@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "model_id": "inkling-v4",
+  "name": "Inkling 2 Mini Refiner V4",
+  "identity": "Rank 16 output head, initialized from V3, selected epoch 6. Safetensors SHA-256 `7676c8a5faa8\u2026`. llama.cpp activates the GGUF adapter on GSQ. Basalt serves a separately merged MX8 pack.",
+  "engines": [
+    "llama.cpp",
+    "basalt"
+  ],
+  "sampling_defaults": {
+    "temperature": 0.6,
+    "top_p": 0.95,
+    "top_k": 20,
+    "presence_penalty": 0.0
+  },
+  "lora": {
+    "filename": "inkling_rust_lora/adapter-v4/adapter_model.safetensors",
+    "sha256": "7676c8a5faa84e647f19846f1d5f7ffc7a46d2bf1cad327e392473755c3945a6"
+  },
+  "prompt_enhancer": {
+    "file": "prompt_enhancer.md",
+    "sha256": "895542467fb98078b9c6e548c7165c7e0ddaa0919c33fcef041978e887a7a3d2",
+    "mode": "append_system",
+    "enabled_by_default": false
+  },
+  "verified_rules": [
+    {
+      "id": "V4-EN-04",
+      "title": "Enforce the flat action envelope and specify the effect of success",
+      "applies_to": [
+        "inkling-v4@basalt"
+      ],
+      "rule": "Use the saved English prompts and Basalt response_format together. Keep the six console actions flat. State that each successful Tray::emit stores exactly one owned label. Check the actual first write against the compiler, the state of the tray and the shared validator.",
+      "evidence_date": "2026-12-01"
+    },
+    {
+      "id": "V4-EN-03",
+      "title": "Text-only formatting rules were insufficient",
+      "applies_to": [
+        "inkling-v4@basalt"
+      ],
+      "rule": "Use engine-level format enforcement for this console when the text-only recipe emits nested argument objects. Confirm that the schema constrains transport fields only.",
+      "evidence_date": "2026-12-01"
+    }
+  ]
+}

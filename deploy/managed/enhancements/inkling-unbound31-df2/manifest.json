@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "model_id": "inkling-unbound31-df2",
+  "name": "Inkling 2 Mini Unbound-v3.1 DFlash2",
+  "identity": "Basalt `Chriserer/Inkling-2-Mini-Unbound-v3.1-DFlash2.basalt` (18.24 GiB) with integrated DFlash2 drafter, served on Basalt v0.7.0 (`ae8035b9b`).",
+  "engines": [
+    "basalt"
+  ],
+  "sampling_defaults": {
+    "temperature": 0.6
+  },
+  "lora": null,
+  "prompt_enhancer": {
+    "file": "prompt_enhancer.md",
+    "sha256": "719a84c5fef3fd7d1c70dd63898fd9472acb2122b01ac076edea2707e458d573",
+    "mode": "append_system",
+    "enabled_by_default": false
+  },
+  "verified_rules": [
+    {
+      "id": "INKLING-UNBOUND31-DF2",
+      "title": "Prefer base Inkling-2-Mini NVFP4-q8 over Unbound-v3.1 DFlash2 for strict Rust/XML coding",
+      "applies_to": [
+        "inkling-unbound31-df2@basalt"
+      ],
+      "rule": "Do not replace base Inkling-2-Mini NVFP4-q8 with Unbound-v3.1 DFlash2 for strict EN-16931 XML or Rust coding pipelines. Reserve Unbound-v3.1 DFlash2 for workflows that explicitly require an uncensored Inkling checkpoint.",
+      "evidence_date": "2026-12-06"
+    }
+  ]
+}

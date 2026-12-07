@@ -1,0 +1,180 @@
+{
+  "schema": 1,
+  "source": "k-lani-modelrefiner",
+  "reviewed": "2026-12-06",
+  "packs": [
+    {
+      "model_id": "inkling-dq8",
+      "name": "Inkling 2 Mini NVFP4-q8 (DQ8)",
+      "engines": [
+        "basalt"
+      ],
+      "manifest": "inkling-dq8/manifest.json",
+      "manifest_sha256": "f282de2151ea4a0a00510f29a920e8c31da7d6430f6ad352e9cecc149c39e383",
+      "prompt_enhancer": "inkling-dq8/prompt_enhancer.md",
+      "prompt_enhancer_sha256": "c2a5f963016cc9b81a639eba172d93b4372e358cb9d0c94177151607b5d22ac8",
+      "verified_rule_count": 3,
+      "has_lora": false
+    },
+    {
+      "model_id": "inkling-mx8",
+      "name": "Inkling 2 Mini MX8, plain Q8 attention",
+      "engines": [
+        "basalt"
+      ],
+      "manifest": "inkling-mx8/manifest.json",
+      "manifest_sha256": "97feb5a663bf67ed08c0ea7387c124e77915f252d7245d890d19c464e22cb1fa",
+      "prompt_enhancer": "inkling-mx8/prompt_enhancer.md",
+      "prompt_enhancer_sha256": "1639e551aa4e114ddc6b3496c9f55b1e0c3dc946219e60fc528fa90aab9e950e",
+      "verified_rule_count": 1,
+      "has_lora": false
+    },
+    {
+      "model_id": "inkling-pi",
+      "name": "Inkling 2 Mini MX8 + pi-LoRA",
+      "engines": [
+        "basalt"
+      ],
+      "manifest": "inkling-pi/manifest.json",
+      "manifest_sha256": "9531cece9f77a25313a923e9e6f4019fe7da50026ddd8f1487f491befb115424",
+      "prompt_enhancer": "inkling-pi/prompt_enhancer.md",
+      "prompt_enhancer_sha256": "5d0f10c0e186caf827664a2ae2c6738efb9d732d5bcc3c6032a7a6fc6a696714",
+      "verified_rule_count": 1,
+      "has_lora": false
+    },
+    {
+      "model_id": "inkling-unbound31-df2",
+      "name": "Inkling 2 Mini Unbound-v3.1 DFlash2",
+      "engines": [
+        "basalt"
+      ],
+      "manifest": "inkling-unbound31-df2/manifest.json",
+      "manifest_sha256": "3f6ade46c10428b4378542eebc1be857913b972b83887c93c9af0baa4867a7c6",
+      "prompt_enhancer": "inkling-unbound31-df2/prompt_enhancer.md",
+      "prompt_enhancer_sha256": "719a84c5fef3fd7d1c70dd63898fd9472acb2122b01ac076edea2707e458d573",
+      "verified_rule_count": 1,
+      "has_lora": false
+    },
+    {
+      "model_id": "inkling-v3",
+      "name": "Inkling 2 Mini Refiner V3",
+      "engines": [
+        "llama.cpp",
+        "basalt"
+      ],
+      "manifest": "inkling-v3/manifest.json",
+      "manifest_sha256": "c33a7ae64d9d5724779bbd6fbf4481310f05ace7bf83646ca31a2e200943d4b7",
+      "prompt_enhancer": "inkling-v3/prompt_enhancer.md",
+      "prompt_enhancer_sha256": "6fa76bef5349678123d8c6a85a067e32a52b9d198479f350c2d1dac915114e02",
+      "verified_rule_count": 1,
+      "has_lora": true
+    },
+    {
+      "model_id": "inkling-v4",
+      "name": "Inkling 2 Mini Refiner V4",
+      "engines": [
+        "llama.cpp",
+        "basalt"
+      ],
+      "manifest": "inkling-v4/manifest.json",
+      "manifest_sha256": "a29825e31ce584f87a10b75d06ce0d0c3aaf8383dde92abc155e3d955312ecd5",
+      "prompt_enhancer": "inkling-v4/prompt_enhancer.md",
+      "prompt_enhancer_sha256": "895542467fb98078b9c6e548c7165c7e0ddaa0919c33fcef041978e887a7a3d2",
+      "verified_rule_count": 2,
+      "has_lora": true
+    },
+    {
+      "model_id": "qwen4-dflash2",
+      "name": "Qwen4-35B-A3B-NVFP4-DFlash2",
+      "engines": [
+        "basalt"
+      ],
+      "manifest": "qwen4-dflash2/manifest.json",
+      "manifest_sha256": "761c70f3e00f620087f7fef2e9ffdbb959a30520b5948e145531a418b868b00a",
+      "prompt_enhancer": "qwen4-dflash2/prompt_enhancer.md",
+      "prompt_enhancer_sha256": "61d394711a9fb9f133990ee66f3155265af24b586679f484c74fa6cca7bf3def",
+      "verified_rule_count": 5,
+      "has_lora": false
+    },
+    {
+      "model_id": "qwen4-fritskarl-pi",
+      "name": "Qwen4-35B-A3B Uncensored pi NVFP4",
+      "engines": [
+        "basalt"
+      ],
+      "manifest": "qwen4-fritskarl-pi/manifest.json",
+      "manifest_sha256": "b42ac722f6a96eb22d0a2e0ca5bf2e35ea690248d93fd74d76805dae4bada120",
+      "prompt_enhancer": "qwen4-fritskarl-pi/prompt_enhancer.md",
+      "prompt_enhancer_sha256": "76880e106f03013b2d4eb21ccc8328c8fcaaf2f38e143de898d4dd61fc8c9827",
+      "verified_rule_count": 1,
+      "has_lora": false
+    },
+    {
+      "model_id": "qwen4-gguf",
+      "name": "Qwen4-35B-A3B-UD-IQ2_XXS (GGUF)",
+      "engines": [
+        "llama.cpp",
+        "project-maya"
+      ],
+      "manifest": "qwen4-gguf/manifest.json",
+      "manifest_sha256": "761b77b30005437b04ac0e8894784b8b1a18607916e25ae8568ac8fceaab516d",
+      "prompt_enhancer": "qwen4-gguf/prompt_enhancer.md",
+      "prompt_enhancer_sha256": "30a9b7978abcdb3dfd8e1005b6a80cb005daa1c7f8511042926ce10de936febd",
+      "verified_rule_count": 2,
+      "has_lora": false
+    },
+    {
+      "model_id": "qwen4-nvfp4",
+      "name": "Qwen4-35B-A3B-NVFP4 (Base)",
+      "engines": [
+        "basalt",
+        "ninfer"
+      ],
+      "manifest": "qwen4-nvfp4/manifest.json",
+      "manifest_sha256": "646c5055f908bae8b91d5eda976bc58c6a5304afa98a76c09a0a6f9f364e9c1d",
+      "prompt_enhancer": "qwen4-nvfp4/prompt_enhancer.md",
+      "prompt_enhancer_sha256": "f77c2d09118c994f53c82d037a4af8cee9bf8a225da2ec920208e196a4fe9ee6",
+      "verified_rule_count": 3,
+      "has_lora": false
+    },
+    {
+      "model_id": "qwen4-q8-broken",
+      "name": "Qwen4-35B-A3B-UD-Q8_K_XL (samurai-hps)",
+      "engines": [
+        "basalt"
+      ],
+      "manifest": "qwen4-q8-broken/manifest.json",
+      "manifest_sha256": "7ad3a2d831cd3cf4f52bc4c5ccf48335afb9e257881b141c2f60b45a9f4e0b92",
+      "prompt_enhancer": "qwen4-q8-broken/prompt_enhancer.md",
+      "prompt_enhancer_sha256": "12c08042047580ec4e46c9bcf32b0a1cb880a8eb67d2a21fcbab83d7d084ef5c",
+      "verified_rule_count": 1,
+      "has_lora": false
+    },
+    {
+      "model_id": "qwen4-sandpies-q8dense",
+      "name": "Qwen4-35B-A3B OpenUncensored Calib Q8Dense DFlash2",
+      "engines": [
+        "basalt"
+      ],
+      "manifest": "qwen4-sandpies-q8dense/manifest.json",
+      "manifest_sha256": "a6bb3f616a3cf55802f79647e25a421f4bbd2488957341e9e3041166c091ff4f",
+      "prompt_enhancer": "qwen4-sandpies-q8dense/prompt_enhancer.md",
+      "prompt_enhancer_sha256": "cb6b73955ed20a150ad9d37ae148ad775b75507b71d498e8941af4b8b3eec7c4",
+      "verified_rule_count": 1,
+      "has_lora": false
+    },
+    {
+      "model_id": "qwen4-shockem",
+      "name": "Qwen4-35B-A3B-Uncensored-NVFP4 (Shockem)",
+      "engines": [
+        "basalt"
+      ],
+      "manifest": "qwen4-shockem/manifest.json",
+      "manifest_sha256": "20b3a0ea7c14749465feea093b0a1df61d12ae4c6f680d0be376a89b13fddbfc",
+      "prompt_enhancer": "qwen4-shockem/prompt_enhancer.md",
+      "prompt_enhancer_sha256": "c4a43d9c16d0789290480a6fc50948615fbc9d669c64cde20c6837c45d08a7bc",
+      "verified_rule_count": 2,
+      "has_lora": false
+    }
+  ]
+}

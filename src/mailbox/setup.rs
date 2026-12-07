@@ -39,6 +39,8 @@ pub fn config(options: Options, api_key: String) -> Config {
         backends: vec![],
         local_audio: Default::default(),
         settings_file: None,
+        enhancements_dir: None,
+        apply_prompt_enhancer: false,
     }
 }
 /// Where the host forwards requests. Only the host folder records it.

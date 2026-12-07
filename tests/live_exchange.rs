@@ -33,6 +33,8 @@ async fn encrypted_pairing_with_selected_live_exchange() {
         backends: vec![],
         local_audio: Default::default(),
         settings_file: None,
+        enhancements_dir: None,
+        apply_prompt_enhancer: false,
         max_concurrent_requests: 1,
         max_queued_requests: 0,
         management_token_file: None,

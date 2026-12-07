@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "model_id": "inkling-mx8",
+  "name": "Inkling 2 Mini MX8, plain Q8 attention",
+  "identity": "Basalt unadapted control. GGUF section SHA-256 `20a332321f51\u2026`.",
+  "engines": [
+    "basalt"
+  ],
+  "sampling_defaults": {
+    "temperature": 0.6,
+    "top_p": 0.95,
+    "top_k": 20,
+    "presence_penalty": 0.0
+  },
+  "lora": null,
+  "prompt_enhancer": {
+    "file": "prompt_enhancer.md",
+    "sha256": "1639e551aa4e114ddc6b3496c9f55b1e0c3dc946219e60fc528fa90aab9e950e",
+    "mode": "append_system",
+    "enabled_by_default": false
+  },
+  "verified_rules": [
+    {
+      "id": "PI-CODING",
+      "title": "Validate pi-LoRA with the intended harness and base pack",
+      "applies_to": [
+        "inkling-mx8@basalt"
+      ],
+      "rule": "For reproducing the 36/36 result use the E13 recipe. Recheck the same suite before adopting static upfront language rules. Preserve the baseline and the best and regressed harness configurations.",
+      "evidence_date": "2026-11-29"
+    }
+  ]
+}

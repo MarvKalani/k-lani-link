@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "model_id": "qwen4-dflash2",
+  "name": "Qwen4-35B-A3B-NVFP4-DFlash2",
+  "identity": "Basalt `MLXBits/Qwen4-35B-A3B-NVFP4-DFlash2` (43.01 GiB) with integrated DFlash2 speculative drafter, served on Basalt `fe03cb21`.",
+  "engines": [
+    "basalt"
+  ],
+  "sampling_defaults": {
+    "presence_penalty": 0.0,
+    "temperature": 0.6,
+    "top_p": 0.95,
+    "top_k": 20
+  },
+  "lora": null,
+  "prompt_enhancer": {
+    "file": "prompt_enhancer.md",
+    "sha256": "61d394711a9fb9f133990ee66f3155265af24b586679f484c74fa6cca7bf3def",
+    "mode": "append_system",
+    "enabled_by_default": false
+  },
+  "verified_rules": [
+    {
+      "id": "QWEN4-SAMPLING-PP0",
+      "title": "Set presence_penalty=0.0 and temperature=0.6 for Qwen4 and Inkling structured coding",
+      "applies_to": [
+        "qwen4-dflash2@basalt"
+      ],
+      "rule": "Use temperature=0.6, top_p=0.95, top_k=20, and presence_penalty=0.0 for Qwen4-35B-A3B and Inkling-2-Mini coding runs on Basalt. Do not apply nonzero presence_penalty on repetitive XML, Rust, or schema-heavy code, and do not use Model Card temperature=1.0 for precision-sensitive regex or Typst syntax tasks.",
+      "evidence_date": "2026-12-05"
+    },
+    {
+      "id": "QWEN4-SELF-FIX-2R",
+      "title": "Allow up to two guarded self_fix rounds to reach 100% on Qwen4 DFlash2",
+      "applies_to": [
+        "qwen4-dflash2@basalt"
+      ],
+      "rule": "Enable --self-tests with up to 2 guarded self_fix rounds in generic_harness.py when targeting 100% pass rates on multi-file coding suites. Stop early on self-test PASS or NO_CHANGES_NEEDED and revert any patch that breaks the baseline smoke check.",
+      "evidence_date": "2026-12-05"
+    },
+    {
+      "id": "QWEN4-BASALT-KV-FIT",
+      "title": "Pin 32k resident KV and fit-max-tokens for 43 GiB Qwen4 NVFP4 on 16 GiB VRAM",
+      "applies_to": [
+        "qwen4-dflash2@basalt"
+      ],
+      "rule": "Configure 43 GiB Qwen4 NVFP4 Basalt profiles on 16 GiB GPUs with max-context=32768, kv-resident=32768, fit-max-tokens=true, vram-reserve-mib=400, and expert-profile=qwen4exp-40x256.prof. Prefer --kv k8v5 for maximum decode throughput or --kv int8 for conservative KV precision.",
+      "evidence_date": "2026-12-05"
+    },
+    {
+      "id": "QWEN4-UNCENSORED-PI-Q8DENSE",
+      "title": "Rank Qwen4 Uncensored pi NVFP4 above Q8Dense and Shockem, but behind base DFlash2 for strict coding",
+      "applies_to": [
+        "qwen4-dflash2@basalt"
+      ],
+      "rule": "Use base Qwen4-35B-A3B-NVFP4-DFlash2 as the default coding checkpoint in k-lani-link. When an uncensored Qwen4 checkpoint is required, select fritskarl/Qwen4-35B-A3B-Uncensored-pi-NVFP4 first (highest score and fastest turnaround) over Q8Dense-DFlash2 and Shockem.",
+      "evidence_date": "2026-12-06"
+    },
+    {
+      "id": "QWEN4-ENGINE-BASALT-MAYA-NINFER",
+      "title": "Use Basalt as primary Qwen4 engine on 16 GiB RTX 5070 Ti; Project Maya v1.2.2 is the fastest GGUF fallback while NInfer exceeds 16 GiB VRAM",
+      "applies_to": [
+        "qwen4-dflash2@basalt"
+      ],
+      "rule": "Route Qwen4-35B-A3B on 16 GiB Blackwell GPUs to Basalt NVFP4+DFlash2 for production (k-lani-link). When only GGUF quants are available on sm_120, prefer Project Maya v1.2.2 (maya-qwen4moe --backend cuda --kv q8 --drafting on) over llama.cpp 0570c9701. Do not schedule NInfer Qwen4-35B-A3B on 16 GiB cards.",
+      "evidence_date": "2026-12-06"
+    }
+  ]
+}

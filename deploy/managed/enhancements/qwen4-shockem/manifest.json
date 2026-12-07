@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "model_id": "qwen4-shockem",
+  "name": "Qwen4-35B-A3B-Uncensored-NVFP4 (Shockem)",
+  "identity": "Basalt `Shockem/Qwen4-35B-A3B-Uncensored-NVFP4` (42.99 GiB), served on Basalt `fe03cb21`.",
+  "engines": [
+    "basalt"
+  ],
+  "sampling_defaults": {
+    "temperature": 0.6
+  },
+  "lora": null,
+  "prompt_enhancer": {
+    "file": "prompt_enhancer.md",
+    "sha256": "c4a43d9c16d0789290480a6fc50948615fbc9d669c64cde20c6837c45d08a7bc",
+    "mode": "append_system",
+    "enabled_by_default": false
+  },
+  "verified_rules": [
+    {
+      "id": "QWEN4-UNCENSORED-GAP",
+      "title": "Keep Shockem Uncensored NVFP4 behind DFlash2 for strict coding workloads",
+      "applies_to": [
+        "qwen4-shockem@basalt"
+      ],
+      "rule": "Do not substitute Shockem/Qwen4-35B-A3B-Uncensored-NVFP4 for Qwen4-35B-A3B-NVFP4-DFlash2 on strict Rust or EN-16931 XML coding tasks. Restrict uncensored variants to workflows that explicitly require reduced refusals.",
+      "evidence_date": "2026-12-05"
+    },
+    {
+      "id": "QWEN4-UNCENSORED-PI-Q8DENSE",
+      "title": "Rank Qwen4 Uncensored pi NVFP4 above Q8Dense and Shockem, but behind base DFlash2 for strict coding",
+      "applies_to": [
+        "qwen4-shockem@basalt"
+      ],
+      "rule": "Use base Qwen4-35B-A3B-NVFP4-DFlash2 as the default coding checkpoint in k-lani-link. When an uncensored Qwen4 checkpoint is required, select fritskarl/Qwen4-35B-A3B-Uncensored-pi-NVFP4 first (highest score and fastest turnaround) over Q8Dense-DFlash2 and Shockem.",
+      "evidence_date": "2026-12-06"
+    }
+  ]
+}

@@ -881,6 +881,8 @@ async fn run(cli: Cli) -> Result<()> {
                         model_control_socket: None,
                         load_on_demand: false,
                         refiner_router: None,
+                        enhancements_dir: None,
+                        apply_prompt_enhancer: false,
                     },
                 )
             }))?;

@@ -3,6 +3,7 @@ pub mod chain_state;
 pub mod codex;
 pub mod config;
 pub mod diagnostic;
+pub mod enhancements;
 pub mod exchange;
 pub mod gateway;
 pub mod host;
