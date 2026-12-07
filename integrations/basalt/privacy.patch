@@ -1,5 +1,5 @@
 diff --git a/serve/api/documents.py b/serve/api/documents.py
-index 3547521..262bb66 100644
+index 35475215..262bb661 100644
 --- a/serve/api/documents.py
 +++ b/serve/api/documents.py
 @@ -71,17 +71,21 @@ def expand_documents(content: list) -> list:
@@ -49,11 +49,11 @@ index 3547521..262bb66 100644
  
  
 diff --git a/serve/config.py b/serve/config.py
-index 5b29aa3..fa6a906 100644
+index aa533480..1d1d3f60 100644
 --- a/serve/config.py
 +++ b/serve/config.py
-@@ -293,6 +293,9 @@ def parse_settings(ap: argparse.ArgumentParser, cli: list[str], server_argv=(),
-         (cli_words if a_cli.parallel else file_words).extend(["--batch", str(a.parallel)])
+@@ -300,6 +300,9 @@ def parse_settings(ap: argparse.ArgumentParser, cli: list[str], server_argv=(),
+         (cli_words if a_cli.max_running else file_words).extend(["--max-running", str(a.max_running)])
      if not a.kv_pool:   # every slot's KV its own, fixed at start at the whole --max-context
          (cli_words if a_cli.kv_pool is False else file_words).extend(["--kv-pool", "off"])
 +    if a.privacy:
@@ -62,7 +62,7 @@ index 5b29aa3..fa6a906 100644
      return a, file_argv + cli, file_words, cli_words
  
  
-@@ -546,6 +549,9 @@ def build_parser() -> argparse.ArgumentParser:
+@@ -603,6 +606,9 @@ def build_parser() -> argparse.ArgumentParser:
                                   allow_abbrev=False)
      ap.add_argument("--mock-engine", action="store_true",
                      help="run a scripted engine instead of the model, for clients and tests (no --model needed)")
@@ -73,10 +73,10 @@ index 5b29aa3..fa6a906 100644
      ap.add_argument("--engine-bin", help=argparse.SUPPRESS)      # set by `basalt serve`
      ap.add_argument("--alias", help="the model name the API reports (default: the name stored in the model file)")
 diff --git a/serve/engine/mock.py b/serve/engine/mock.py
-index c859ff0..4b862d0 100644
+index d24f1210..9488eb7a 100644
 --- a/serve/engine/mock.py
 +++ b/serve/engine/mock.py
-@@ -19,12 +19,13 @@ class MockEngine:
+@@ -20,12 +20,13 @@ class MockEngine:
      """Replays scripted completions as token ids plus the end-of-turn token; a list gives one script per request, the last repeating."""
  
      def __init__(self, tokenizer, script: str | list[str], max_context: int = 32768, delay_s: float = 0.0,
@@ -91,10 +91,10 @@ index c859ff0..4b862d0 100644
          self.peak = 0                                   # most requests generating at once
          self.requests: list[tuple[list[int], dict]] = []    # (prompt, sampling) of each request, in arrival order
          end = tokenizer.encode(IM_END, parse_special=True)
-@@ -61,9 +62,10 @@ class MockEngine:
-                 self.cv.notify_all()
- 
+@@ -64,9 +65,10 @@ class MockEngine:
      def _run(self, ids, max_new, sampling, cancel, embeddings=None):
+         if isinstance(ids, PromptText):
+             ids = ids.ids()          # the raw APIs' prompt: the engine tokenizes
 -        self.requests.append((list(ids), dict(sampling or {})))
 -        self.last_prompt = list(ids)
 -        self.last_embeddings = embeddings
@@ -106,7 +106,7 @@ index c859ff0..4b862d0 100644
          if self.route:
              script = self.scripts[self.route(list(ids))]
 diff --git a/serve/handler.py b/serve/handler.py
-index 2c71b8e..cbb358f 100644
+index eeb4e633..35729773 100644
 --- a/serve/handler.py
 +++ b/serve/handler.py
 @@ -7,6 +7,7 @@ import os
@@ -117,101 +117,98 @@ index 2c71b8e..cbb358f 100644
  import sys
  import threading
  import time
-@@ -22,17 +23,18 @@ from serve.api.responses import error_body as responses_error_body
- from serve import ROOT
- from serve.api.anthropic import anthropic_collect, anthropic_events
+@@ -24,6 +25,7 @@ from serve.api.anthropic import anthropic_collect, anthropic_events
  from serve.api.documents import sources as document_sources
--from serve.engine.errors import ClientGone, EngineDied, EngineError, EngineStarting, EngineStuck, GpuBusy, ModelBusy
+ from serve.engine.errors import (ClientGone, EngineDied, EngineError, EngineStarting, EngineStuck, GpuBusy, ModelBusy,
+                                  ModelUnavailable, ServerStarting)
++from serve.engine.image_source import ImageSources
  from serve.api.grammar import REQUEST_KEY as GRAMMAR_KEY
  from serve.api.logit_bias import REQUEST_KEY as BIAS_KEY, checked as checked_bias
  from serve.api.logprobs import REQUEST_KEY as LOGPROBS_KEY, checked as checked_logprobs
- from serve.config import checked_sampling
-+from serve.engine.errors import ClientGone, EngineDied, EngineError, EngineStarting, EngineStuck, GpuBusy, ModelBusy
-+from serve.engine.image_source import ImageSources
- from serve.frontend import anthropic_to_messages, forced_call, openai_to_messages
- from serve.api.openai import checked_return_progress, openai_chunks, openai_collect
+@@ -32,8 +34,8 @@ from serve.frontend import anthropic_to_messages, forced_call, openai_to_message
+ from serve.api.openai import checked_n, checked_return_progress, checked_stream_options, finish_reason, openai_chunks, openai_collect
  from serve.api.responses import ResponsesError
- from serve.prompt import primed
+ from serve.prompt import CTX_SLACK, PromptText, primed
 +from serve.live import AnswerNowRefused, LiveRequest
  from serve.security import host_allowed, host_names_for, key_matches, origin_allowed, peer_of, remote_reason
 -from serve.live import AnswerNowRefused
  from serve.monitor import clear as clear_monitor, gather
- from serve.router import Router
- from serve.service import LOG_FIRST_LINES, LOG_MAX_LINES, QUEUE_BEAT_S, Service, _debug_req
-@@ -154,6 +156,9 @@ def make_handler(target: Service | Router):
+ from serve.router import POOL_PREFIX_CHARS, Router
+ from serve.startup import RETRY_AFTER_S
+@@ -197,6 +199,9 @@ def make_handler(target: Service | Router):
  
          def _open_live(self, rid: str, req: dict) -> None:
              """Register this request under its response id (and the client's x-client-request-id) for answer now."""
-+            if svc.privacy:
++            if getattr(shared, "privacy", False):
 +                self.live = LiveRequest(rid, None, None)   # response IDs still work without a request registry
 +                return
              client = (self.headers.get("x-client-request-id") or "").strip()[:256] or None
              self.live = router.live.open(rid, self._session_id(req), client)
  
-@@ -269,6 +274,8 @@ def make_handler(target: Service | Router):
+@@ -318,6 +323,8 @@ def make_handler(target: Service | Router):
  
          def _image_access(self):
              """What this request may name as an image, from its own connection."""
-+            if svc.privacy:
++            if getattr(shared, "privacy", False):
 +                return ImageSources(remote_only=True, why="privacy")
-             why = "remote-only" if svc.image_sources.remote_only else remote_reason(self.client_address, self.headers)
-             return replace(svc.image_sources, local=not why, why=why, peer=peer_of(self.client_address))
+             why = "remote-only" if shared.image_sources.remote_only else remote_reason(self.client_address, self.headers)
+             return replace(shared.image_sources, local=not why, why=why, peer=peer_of(self.client_address))
  
-@@ -390,6 +397,9 @@ def make_handler(target: Service | Router):
- 
+@@ -462,6 +469,9 @@ def make_handler(target: Service | Router):
+         @starting_guard
          def do_GET(self):
              path = request_path(self.path)
-+            if svc.privacy and path not in ("/health", "/api/health", "/v1/models", "/models"):
++            if getattr(shared, "privacy", False) and path not in ("/health", "/api/health", "/v1/models", "/models"):
 +                self._json(404, {"error": {"message": "not found"}})
 +                return
              if path.startswith("/fonts/"):
                  name = path[len("/fonts/"):]
                  f = ROOT / "serve" / "web" / "fonts" / name
-@@ -488,7 +498,11 @@ def make_handler(target: Service | Router):
+@@ -564,7 +574,11 @@ def make_handler(target: Service | Router):
                  self._json(200, {"status": "ok", "max_context": shown.engine.max_context, "model": shown.model,
-                                  "images": shown.vision is not None, "api_key": bool(svc.api_key),
+                                  "images": shown.vision is not None, "api_key": bool(shared.api_key),
                                   "loaded": shown.loaded(), "loading": shown.loading, "service": "basalt",
 -                                 "percent": load.get("percent") if load else None, "swap": router.swap_status()})
 +                                 "percent": load.get("percent") if load else None, "swap": router.swap_status(),
 +                                 "parallel": max(1, int(getattr(shown.engine, "batch", 0) or 0)),
 +                                 "link_privacy": {"version": 1, "application_logs": False,
 +                                                      "request_history": False, "diagnostics": False,
-+                                                      "remote_images": False} if svc.privacy else None})
++                                                      "remote_images": False} if shown.privacy else None})
              elif path == "/status":
                  if not self._authorized():                  # it shows the last answer's tail
                      return
-@@ -527,6 +541,9 @@ def make_handler(target: Service | Router):
+@@ -618,6 +632,9 @@ def make_handler(target: Service | Router):
              if not self._authorized():
                  return
              path = request_path(self.path)   # clients post /v1/messages?beta=true
-+            if svc.privacy and path not in ("/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/messages/count_tokens"):
++            if getattr(shared, "privacy", False) and path not in ("/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/messages/count_tokens"):
 +                self._json(404, {"error": {"message": "not found"}})
 +                return
              if (path.startswith("/v1/") or path in ("/tokenize", "/detokenize")) and self._foreign_page():
                  return
              # own page and JSON only before reading any body: a form POST from any site must not control the server
-@@ -667,7 +684,7 @@ def make_handler(target: Service | Router):
+@@ -786,7 +803,7 @@ def make_handler(target: Service | Router):
                  self.svc.request_ctx.path = path
                  self.svc.request_ctx.model = self.svc.model  # always the served name, never the requested one
                  self.svc.request_ctx.arrived = time.time()   # arrival timestamp for end-to-end / TTFT histograms
 -                with document_sources(self._image_access()):   # a document by URL or path follows the image rules
-+                with document_sources(self._image_access(), private=svc.privacy):   # a document by URL or path follows the image rules
++                with document_sources(self._image_access(), private=self.svc.privacy):   # a document by URL or path follows the image rules
                      if path == "/v1/responses":
                          self._responses(req)
                      elif path == "/v1/chat/completions":
-@@ -718,7 +735,7 @@ def make_handler(target: Service | Router):
+@@ -858,7 +875,7 @@ def make_handler(target: Service | Router):
                  self.turn = None
              if self.watch_done is not None:
                  self.watch_done.set()
 -            if self.live is not None:
-+            if self.live is not None and not svc.privacy:
++            if self.live is not None and not getattr(shared, "privacy", False):
                  router.live.close(self.live)
  
          def _props(self):
-@@ -998,19 +1015,20 @@ def make_handler(target: Service | Router):
-                 raise ResponsesError(str(e).replace("response_format", "text.format"), "text.format") from None
-             req[GRAMMAR_KEY] = self.svc.grammar_for(tools, req.get("tool_choice"), req.get("tools"),
-                                                responses_api.text_format(req))
+@@ -1177,19 +1194,20 @@ def make_handler(target: Service | Router):
+                     tools, req.get("tool_choice"), req.get("tools"), responses_api.text_format(req)))
+             except ValueError as e:
+                 raise ResponsesError(str(e), "grammar") from None
 -            noted = self.svc.__dict__.setdefault("hosted_tools_noted", set())   # once per tool (bounded)
 -            fresh = sorted(set(skipped) - noted)
 -            if fresh:
@@ -242,7 +239,7 @@ index 2c71b8e..cbb358f 100644
              try:
                  self.svc.reasoning_budget(req)                    # a bad value is a 400 before streaming
              except ValueError as e:
-@@ -1153,13 +1171,45 @@ class Server(ThreadingHTTPServer):
+@@ -1594,14 +1612,46 @@ class Server(ThreadingHTTPServer):
              super().handle_error(request, client_address)
  
  
@@ -273,9 +270,10 @@ index 2c71b8e..cbb358f 100644
 +
 +def serve(target: Service | Router, host="127.0.0.1", port=8080, unix_socket=None) -> ThreadingHTTPServer:
      router = target if isinstance(target, Router) else Router([target])
-     svc = router.front
-     svc.host_names = host_names_for(host, svc.allowed_hosts, svc.trusted_origins)
--    router.start_telemetry()
+     shared = router.shared
+     shared.host_names = host_names_for(host, shared.allowed_hosts, shared.trusted_origins)
+     if router.services:                                 # with models still to register, they start it
+         router.start_telemetry()
 -    httpd = Server((host, port), make_handler(router))
 +    if unix_socket:
 +        if not hasattr(socket, "AF_UNIX") or not os.path.isabs(unix_socket):
@@ -287,14 +285,13 @@ index 2c71b8e..cbb358f 100644
 +        httpd = Server((host, port), make_handler(router))
      httpd.router = router
 -    httpd.ui_state = UIState(router)
-+    if not svc.privacy:
++    if not getattr(shared, "privacy", False):
 +        httpd.ui_state = UIState(router)
-+    router.start_telemetry()
      threading.Thread(target=httpd.serve_forever, daemon=True).start()
      return httpd
 diff --git a/serve/privacy.py b/serve/privacy.py
 new file mode 100644
-index 0000000..c745741
+index 00000000..c745741d
 --- /dev/null
 +++ b/serve/privacy.py
 @@ -0,0 +1,48 @@
@@ -347,31 +344,31 @@ index 0000000..c745741
 +        if name in ("--conversation-cache-dir", "--conversation-cache-disk-mib"):
 +            raise ValueError("privacy forbids writing conversations to disk")
 diff --git a/serve/router.py b/serve/router.py
-index 036c6e6..07a2963 100644
+index 46be38f3..e5e6d62c 100644
 --- a/serve/router.py
 +++ b/serve/router.py
-@@ -238,6 +238,8 @@ class Router:
+@@ -482,6 +482,8 @@ class Router:
  
      def start_telemetry(self) -> None:
          """One hardware sampler over the cards of every model; the speeds are the shown model's."""
-+        if getattr(self.front, "privacy", False):
++        if getattr(self.shared, "privacy", False):
 +            return
-         current = getattr(self.front, "telemetry", None)
+         current = getattr(self.shared, "telemetry", None)
          if current is None or current.stopped():
              from serve.util.telemetry import Telemetry
 diff --git a/serve/server.py b/serve/server.py
-index b33f1ad..f6ccd28 100644
+index 59864763..a1a9e8c7 100644
 --- a/serve/server.py
 +++ b/serve/server.py
-@@ -46,6 +46,7 @@ from serve.util.logbuf import ColorStream, LogBuffer, TeeStream, tail_file  # no
- from serve.util.loglevel import ERR, WARN, LevelReader                     # noqa: E402
- from serve.util.console import LEGEND, tagged  # noqa: E402
+@@ -58,6 +58,7 @@ from serve.util.console import LEGEND, tagged  # noqa: E402
+ from serve.util.lazy import Lazy  # noqa: E402
+ from serve.util.parallel import parallel_map  # noqa: E402
  from serve.util.text import ByteTokenizer  # noqa: E402
 +from serve.privacy import NullLogBuffer, silence_stdio  # noqa: E402
  
  
  SWAP_START_TRIES = 2      # a swap's load: a second try for VRAM still being released, not a third for clients to wait on
-@@ -258,6 +259,8 @@ def build_model(a, cfg: dict, logs, multi: bool, known) -> Service:
+@@ -374,6 +375,8 @@ def build_model(a, cfg: dict, logs, multi: bool, known) -> Service:
          sampling_defaults = {**sampling_defaults_from_config(cfg), **a.sampling_launch}
          if a.lazy and not multi:
              drop_sidecar_vision(cfg)
@@ -380,7 +377,7 @@ index b33f1ad..f6ccd28 100644
          shown = [x for x in cfg["items"] if x not in cfg.get("shared_items", ())]
          shown += sampling_items(sampling_defaults) + [x for x in [vision_item(cfg.get("vision"), cfg)] if x]
          print(model_line(cfg["model_name"], cfg.get("name_width", 0), shown), flush=True)
-@@ -287,13 +290,16 @@ def build_model(a, cfg: dict, logs, multi: bool, known) -> Service:
+@@ -418,13 +421,16 @@ def build_model(a, cfg: dict, logs, multi: bool, known) -> Service:
              threading.Thread(target=tail_file, args=(logs, cfg["log"], "eng"),
                               kwargs={"on_line": echo_engine_line,
                                       "skip": lambda line: load_progress(line) is not None}, daemon=True).start()
@@ -393,32 +390,31 @@ index b33f1ad..f6ccd28 100644
              vision.attach(engine)
      else:
          engine, vision, sampling_defaults = MockEngine(tok, a.script or [
--            "Thinking about it.</think>\n\nHello from the mock engine."], batch=a.parallel or 0), None, dict(a.sampling_launch)
-+            "Thinking about it.</think>\n\nHello from the mock engine."], batch=a.parallel or 0,
+-            "Thinking about it.</think>\n\nHello from the mock engine."], batch=a.max_running or 0), None, dict(a.sampling_launch)
++            "Thinking about it.</think>\n\nHello from the mock engine."], batch=a.max_running or 0,
 +            record_requests=not a.privacy), None, dict(a.sampling_launch)
+         has_grammar = True
      # the model's exported template, else the bundled one
-     dialect = dialect_for(cfg.get("arch"))
      template = files["chat_template.jinja"].decode("utf-8") if "chat_template.jinja" in files else \
-@@ -301,7 +307,8 @@ def build_model(a, cfg: dict, logs, multi: bool, known) -> Service:
-     svc = Service(engine, tok, dialect.template(template),
-                   model_name=cfg.get("model_name", "basalt"), vision=vision,
+@@ -435,7 +441,7 @@ def build_model(a, cfg: dict, logs, multi: bool, known) -> Service:
                    sampling_defaults=sampling_defaults, fit_max_tokens=a.fit_max_tokens, grammar=a.grammar,
--                  grammar_engine=bool(a.mock_engine or has_grammar), dialect=dialect, video_max_tokens=a.video_max_tokens)
-+                  grammar_engine=bool(a.mock_engine or has_grammar), dialect=dialect, video_max_tokens=a.video_max_tokens,
-+                  privacy=a.privacy)
+                   grammar_engine=bool(a.mock_engine or has_grammar), dialect=dialect,
+                   video_max_tokens=a.video_max_tokens or dialect.video_max_tokens or VIDEO_MAX_TOKENS,
+-                  more_samplers=more_samplers, gbnf_grammar=gbnf_grammar)
++                  more_samplers=more_samplers, gbnf_grammar=gbnf_grammar, privacy=a.privacy)
      svc.logs = logs
      svc.idle_unload_s = a.idle_unload or 0
      svc.idle_sleep_s = a.idle_sleep or 0
-@@ -364,6 +371,8 @@ def model_cache_plan(a, services: list[Service]) -> tuple[int, int]:
- 
+@@ -519,6 +525,8 @@ def _use_utf8_streams() -> None:
  
  def main() -> int:
+     _use_utf8_streams()
 +    if "--privacy" in sys.argv[1:]:
 +        silence_stdio()
      ap = build_parser()
      engine_bin = ap.parse_known_args(sys.argv[1:])[0].engine_bin
-     try:
-@@ -373,10 +382,13 @@ def main() -> int:
+     try:                                                # the engine's say on each flag comes with the registration below
+@@ -527,10 +535,13 @@ def main() -> int:
          fail(f"--config: {e}")
      a = settings[0][0]                                  # the options every model shares read the same in each
      multi = len(settings) > 1
@@ -435,10 +431,18 @@ index b33f1ad..f6ccd28 100644
      print(tagged("legend", LEGEND), flush=True)          # first line, so the key precedes every value
      problems = model_file_problems(settings)
      for line in problems:
-@@ -392,10 +404,11 @@ def main() -> int:
-         image_sources = image_sources_of(a.image_url_host, a.image_dir, a.image_remote_only)
-     except ValueError as e:
+@@ -554,6 +565,7 @@ def main() -> int:
          fail(str(e))
+     shared = Shared(logs)
+     shared.image_sources = image_sources
++    shared.privacy = a.privacy
+     used_argv = settings[0][1]
+     if any(x == "--api-key" and i + 1 < len(used_argv) and not used_argv[i + 1].strip() or x.strip() == "--api-key="
+            for i, x in enumerate(used_argv)):
+@@ -583,10 +595,11 @@ def main() -> int:
+         shared.allowed_hosts = allowed_hosts_of(a.allowed_host)
+     except (ValueError, SystemExit) as e:
+         fail(str(e).removeprefix("[server] error: "))
 -    try:                                                # fail fast if the port is taken
 -        Server((a.host, a.port), BaseHTTPRequestHandler).server_close()
 -    except OSError:
@@ -448,61 +452,62 @@ index b33f1ad..f6ccd28 100644
 +            Server((a.host, a.port), BaseHTTPRequestHandler).server_close()
 +        except OSError:
 +            fail(f"port {a.port} is in use (--port N)")
-     width = max(len(c.get("model_name") or "") for c in cfgs) + 1
-     shared = [x for x in cfgs[0].get("items", []) if all(x in c.get("items", []) for c in cfgs[1:])] if multi else []
-     line, shared_sleep = shared_line(shared, [m[0].idle_sleep for m in settings])
-@@ -463,14 +476,14 @@ def main() -> int:
-                 raise SystemExit(f"error: models {totals_owner[tp]!r} and {s.model!r} would share the totals file {tp}; "
-                                  "rename one of them")
-             totals_owner[tp] = s.model
--        if tp:
-+        if tp and not s.privacy:
-             if a.totals_reset:
-                 prev = totals_reset_file(tp)
-                 if prev:
-                     print(tagged("totals", f"reset {s.model}, previous saved to {prev}"), flush=True)
-             s.totals_path = tp
-             s.load_totals(pricing_cli)
+     if shared.allowed_hosts:
+         print(tagged("warning", "Host check off, any name is accepted (--allowed-host *)") if "*" in shared.allowed_hosts
+               else tagged("hosts", ",".join(shared.allowed_hosts)), flush=True)
+@@ -603,7 +616,7 @@ def main() -> int:
+                           int(flag_value(cli_engine, "--max-context") or flag_value(file_engine, "--max-context") or 0))
+                          for m, _, file_engine, cli_engine in settings])
+     router = Router([], shared=shared, registry=registry)
 -    httpd = serve(router, host=a.host, port=a.port)
 +    httpd = serve(router, host=a.host, port=a.port, unix_socket=a.unix_socket)
      here = url_host(a.host)
- 
-     def announcer(s: Service, m):
-@@ -545,7 +558,7 @@ def main() -> int:
-     except KeyboardInterrupt:
+     # the one place the addresses and the APIs are printed: the server listens before the models are checked
+     print(tagged("ready", f"http://{here}:{a.port}/v1  openai+anthropic  stats http://{here}:{a.port}/"
+@@ -703,7 +716,7 @@ def main() -> int:
+             s.cost_output_per_million = a.cost_out
+             s.cost_cache_write_per_million = a.cost_cache_write
+             s.cost_cache_hit_per_million = a.cost_cache_hit
+-            if tp:
++            if tp and not s.privacy:
+                 if a.totals_reset:
+                     prev = totals_reset_file(tp)
+                     if prev:
+@@ -785,8 +798,7 @@ def main() -> int:
+         stopped.set()
          if not rc:
              print("[server] stopping (Ctrl+C again to force)", flush=True)
+-        services = list(router.services)
 -        closers = [router.stop, httpd.shutdown]
 +        closers = [router.stop, httpd.shutdown, httpd.server_close]
-         for s in services:
+         for s in router.engines:
              closers += [getattr(s.engine, "close", None), s.vision.close if s.vision else None]
          for close in filter(None, closers):
 diff --git a/serve/service.py b/serve/service.py
-index a0a5684..2fbd838 100644
+index 30a2f974..0a0c5f81 100644
 --- a/serve/service.py
 +++ b/serve/service.py
-@@ -16,6 +16,7 @@ from serve.engine.console import engine_facts, hardware_view
- from serve.engine.mock import Engine
- from serve.api.grammar import GPROMPT_KEY, REQUEST_KEY as GRAMMAR_KEY
- from serve.frontend import ChatTemplate, Event, effort_kwargs, images_of, mark_think_literals, media_of, unmark_think_literals
+@@ -18,6 +18,7 @@ from serve.api.grammar import GPROMPT_KEY, REQUEST_KEY as GRAMMAR_KEY
+ from serve.api.logit_bias import REQUEST_KEY as BIAS_KEY
+ from serve.frontend import (LITERAL_TAGS, ChatTemplate, Event, effort_kwargs, ends_in_a_quote, forced_call,
+                             images_of, mark_think_literals, media_of, unmark_think_literals)
 +from serve.privacy import NullLogBuffer
  from serve.util import vram
  from serve.util.logbuf import LogBuffer
  from serve.security import LOOPBACK_NAMES
-@@ -105,7 +106,11 @@ class Service:
-     def __init__(self, engine: Engine, tokenizer, template: ChatTemplate, model_name: str = "basalt",
+@@ -177,7 +178,10 @@ class Service:
                   vision: Vision | None = None, sampling_defaults: dict | None = None,
                   fit_max_tokens: bool = False, grammar: bool = GRAMMAR_DEFAULT, grammar_engine: bool = True,
--                 dialect: Dialect | None = None, video_max_tokens: int = VIDEO_MAX_TOKENS):
-+                 dialect: Dialect | None = None, video_max_tokens: int = VIDEO_MAX_TOKENS,
-+                 privacy: bool = False):
+                  dialect: Dialect | None = None, video_max_tokens: int = VIDEO_MAX_TOKENS,
+-                 more_samplers: bool = False, gbnf_grammar: bool = False):
++                 more_samplers: bool = False, gbnf_grammar: bool = False, privacy: bool = False):
 +        if privacy and vision is not None:
 +            raise ValueError("privacy mode is text only")
 +        self.privacy = privacy
-         self.engine, self.tok, self.template, self.model, self.vision = engine, tokenizer, template, model_name, vision
-         self.dialect = dialect or dialect_for(None)      # how this model's prompts and replies are written
-         self.literals = self.dialect.literal_tags(control_literals(tokenizer))   # control texts that stay text inside a message
-@@ -128,7 +133,7 @@ class Service:
+         self.engine, self.model, self.vision = engine, model_name, vision
+         # the tokenizer and the chat template may be `Lazy`: built by the first request that needs one (a start with
+         # many models builds none), and so are the control texts read from the tokenizer
+@@ -205,7 +209,7 @@ class Service:
          self.images_waiting = 0                         # bytes of read images waiting for their turn to encode
          # put a non-default reasoning effort in a system turn before the answer so the cached prefix survives
          self.effort_end = False
@@ -511,9 +516,9 @@ index a0a5684..2fbd838 100644
          # origins allowed to call /v1/* (CORS; "*" = any); empty: no CORS headers
          self.cors_origins: list[str] = []
          self.max_payload = 256 << 20                     # the most a JSON request body may hold, in bytes
-@@ -274,8 +279,9 @@ class Service:
-             return budget
-         room = max_new - reserve
+@@ -391,8 +395,9 @@ class Service:
+         if self.wrap_up_fits(max_new):
+             room -= self.wrap_up_cost()
          if budget is None or budget > room:
 -            print(f"[server] thinking budget {room} tokens, output cap {max_new} (answer-room {self.answer_room})",
 -                  flush=True)
@@ -523,8 +528,8 @@ index a0a5684..2fbd838 100644
              return room
          return budget
  
-@@ -1355,6 +1361,8 @@ class Service:
-         return ids, kwargs.get("enable_thinking", True) is not False, max_new
+@@ -1559,6 +1564,8 @@ class Service:
+         return ids, self.thinking_on(kwargs), max_new
  
      def _note(self, n, evs, st=None, rate=None):
 +        if self.privacy:
@@ -532,7 +537,7 @@ index a0a5684..2fbd838 100644
          with self.status_lock:
              s = self.status if st is None else st
              s["generated"] = n
-@@ -1395,6 +1403,8 @@ class Service:
+@@ -1599,6 +1606,8 @@ class Service:
  
      def live_line(self, now: float) -> str | None:
          """One line for every request that is generating; None when none is."""
@@ -541,7 +546,7 @@ index a0a5684..2fbd838 100644
          with self.status_lock:
              reqs = [st for st, _ in self.live_reqs.values()] or ([self.status] if self.status.get("busy") else [])
              rows = []
-@@ -1417,6 +1427,8 @@ class Service:
+@@ -1621,6 +1630,8 @@ class Service:
      def _progress(self, last_print, every=1.0, st=None):
          """Print progress while a request runs: its prompt read, then the shared live line. The common case, nothing
          due, takes no lock and copies nothing: the two fields that decide it are plain scalar reads."""
@@ -550,8 +555,8 @@ index a0a5684..2fbd838 100644
          now = time.time()
          s = self.status if st is None else st
          if now - last_print < (READ_PRINT_EVERY if s.get("first_token") is None else every):
-@@ -1697,9 +1709,11 @@ class Service:
-                                         opens = True
+@@ -1930,9 +1941,11 @@ class Service:
+                                         quoted_n += 1
                                          break
                                      finish = "stop"
 -                                    raw_ids.append(t)
@@ -564,7 +569,7 @@ index a0a5684..2fbd838 100644
                                  seg.append(t)
                                  if parser.state == "reasoning":
                                      run_n = run_n + 1 if t == run_id else 1
-@@ -1892,7 +1906,8 @@ class Service:
+@@ -2153,7 +2166,8 @@ class Service:
                                  break                   # no room for the call: "length"
                          for t in extra:
                              n += 1
@@ -574,28 +579,33 @@ index a0a5684..2fbd838 100644
                              thinking_n += parser.state == "reasoning"
                              state0 = parser.state
                              evs = cut(parser.feed(detok.push(t)))
-@@ -1956,15 +1971,6 @@ class Service:
-                                 if last.get("offloaded") is not None and routed else None
+@@ -2232,55 +2246,63 @@ class Service:
                              ssd_share = round(last["file_reads"] / routed, 3) if last.get("file_reads") and routed else None
                              seen = prompt_tokens_seen(len(ids), last)   # less than len(ids) when cancelled mid-read
--                            self.requests_done += 1
+                             account = self.accounting
+-                            account.requests_done += 1
 -                            for key, add in (("prompt", seen), ("reused", last.get("reused") or 0), ("written", n),
 -                                             ("prompt_ms", last.get("prompt_ms") or 0.0),
 -                                             ("decode_ms", last.get("decode_ms") or 0.0)):
--                                self.totals[key] += add
--                            self._save_totals()
+-                                account.totals[key] += add
+-                            account._save_totals()
 -                            if st.get("slot") is not None:
 -                                self.slot_last[st["slot"]] = {"ctx": seen + n, "offered": last.get("drafts_offered"),
 -                                                              "accepted": last.get("drafts_accepted"), "at": time.time()}
                              ft = st.get("first_token")
                              ttft = ft - st["started"] if ft and st.get("started") else None
                              now_done = time.time()
-@@ -1977,34 +1983,51 @@ class Service:
-                             )
+-                            account.prom.record(
+-                                finish=finish,
+-                                ttft_s=(ft - arrived) if ft else None,
+-                                duration_s=now_done - arrived,
+-                                decode_ms=last.get("decode_ms"), output_tokens=n,
+-                                drafts_offered=last.get("drafts_offered"), drafts_accepted=last.get("drafts_accepted"),
+-                            )
                              windows, window_tokens = st.get("windows") or 0, st.get("window_tokens") or 0
                              dl = window_tokens / windows if windows else None
 -                            self.history.append({
--                                "id": f"r_{self.requests_done:04d}", "path": path, "slot": self._slot_of(st),
+-                                "id": f"r_{account.requests_done:04d}", "path": path, "slot": self._slot_of(st),
 -                                "time": started, "duration_s": round(now_done - started, 1), "finish": finish,
 -                                "prompt_tokens": seen, "reused": last.get("reused"), "output_tokens": n,
 -                                "prompt_ms": last.get("prompt_ms"),
@@ -625,17 +635,24 @@ index a0a5684..2fbd838 100644
 -                            if DEBUG and raw_ids:
 -                                print(f"[server] raw: {self.tok.decode(raw_ids)!r}", flush=True)
 +                            if not self.privacy:
-+                                self.requests_done += 1
++                                account.requests_done += 1
 +                                for key, add in (("prompt", seen), ("reused", last.get("reused") or 0), ("written", n),
 +                                                 ("prompt_ms", last.get("prompt_ms") or 0.0),
 +                                                 ("decode_ms", last.get("decode_ms") or 0.0)):
-+                                    self.totals[key] += add
-+                                self._save_totals()
++                                    account.totals[key] += add
++                                account._save_totals()
 +                                if st.get("slot") is not None:
 +                                    self.slot_last[st["slot"]] = {"ctx": seen + n, "offered": last.get("drafts_offered"),
 +                                                                  "accepted": last.get("drafts_accepted"), "at": time.time()}
++                                account.prom.record(
++                                    finish=finish,
++                                    ttft_s=(ft - arrived) if ft else None,
++                                    duration_s=now_done - arrived,
++                                    decode_ms=last.get("decode_ms"), output_tokens=n,
++                                    drafts_offered=last.get("drafts_offered"), drafts_accepted=last.get("drafts_accepted"),
++                                )
 +                                self.history.append({
-+                                    "id": f"r_{self.requests_done:04d}", "path": path, "slot": self._slot_of(st),
++                                    "id": f"r_{account.requests_done:04d}", "path": path, "slot": self._slot_of(st),
 +                                    "time": started, "duration_s": round(now_done - started, 1), "finish": finish,
 +                                    "prompt_tokens": seen, "reused": last.get("reused"), "output_tokens": n,
 +                                    "prompt_ms": last.get("prompt_ms"),
@@ -666,7 +683,7 @@ index a0a5684..2fbd838 100644
                          st["busy"] = False
                          st.pop("tail", None)                     # drop the tail once done
                          st.pop("tool", None)
-@@ -2013,6 +2036,10 @@ class Service:
+@@ -2289,6 +2311,10 @@ class Service:
                              if self.live_reqs:              # the newest request still running
                                  self.status.update(list(self.live_reqs.values())[-1][0])
                              else:
@@ -679,7 +696,7 @@ index a0a5684..2fbd838 100644
                                  self.status.pop("tool", None)
 diff --git a/serve/tests/test_privacy.py b/serve/tests/test_privacy.py
 new file mode 100644
-index 0000000..b5365a1
+index 00000000..b5365a1d
 --- /dev/null
 +++ b/serve/tests/test_privacy.py
 @@ -0,0 +1,207 @@

@@ -1,9 +1,9 @@
 diff --git a/serve/config.py b/serve/config.py
-index fa6a906..b3cabab 100644
+index 1d1d3f60..be7e9731 100644
 --- a/serve/config.py
 +++ b/serve/config.py
-@@ -293,6 +293,8 @@ def parse_settings(ap: argparse.ArgumentParser, cli: list[str], server_argv=(),
-         (cli_words if a_cli.parallel else file_words).extend(["--batch", str(a.parallel)])
+@@ -300,6 +300,8 @@ def parse_settings(ap: argparse.ArgumentParser, cli: list[str], server_argv=(),
+         (cli_words if a_cli.max_running else file_words).extend(["--max-running", str(a.max_running)])
      if not a.kv_pool:   # every slot's KV its own, fixed at start at the whole --max-context
          (cli_words if a_cli.kv_pool is False else file_words).extend(["--kv-pool", "off"])
 +    if a.privacy_metrics_file and (not a.privacy or not Path(a.privacy_metrics_file).is_absolute()):
@@ -11,7 +11,7 @@ index fa6a906..b3cabab 100644
      if a.privacy:
          from serve.privacy import validate
          validate(a, file_words + cli_words)
-@@ -551,6 +553,8 @@ def build_parser() -> argparse.ArgumentParser:
+@@ -608,6 +610,8 @@ def build_parser() -> argparse.ArgumentParser:
                      help="run a scripted engine instead of the model, for clients and tests (no --model needed)")
      ap.add_argument("--privacy", action="store_true",
                      help="text-only loopback API without application logs, diagnostics UI or request history")
@@ -21,22 +21,22 @@ index fa6a906..b3cabab 100644
      ap.add_argument("--model", help="the .basalt model file: the engine, tokenizer, sampling and vision come from it")
      ap.add_argument("--engine-bin", help=argparse.SUPPRESS)      # set by `basalt serve`
 diff --git a/serve/handler.py b/serve/handler.py
-index cbb358f..ade067d 100644
+index 35729773..8710e098 100644
 --- a/serve/handler.py
 +++ b/serve/handler.py
-@@ -502,7 +502,8 @@ def make_handler(target: Service | Router):
+@@ -578,7 +578,8 @@ def make_handler(target: Service | Router):
                                   "parallel": max(1, int(getattr(shown.engine, "batch", 0) or 0)),
                                   "link_privacy": {"version": 1, "application_logs": False,
                                                        "request_history": False, "diagnostics": False,
--                                                      "remote_images": False} if svc.privacy else None})
+-                                                      "remote_images": False} if shown.privacy else None})
 +                                                      "remote_images": False,
-+                                                      "numeric_metrics": svc.numeric_metrics} if svc.privacy else None})
++                                                      "numeric_metrics": shown.numeric_metrics} if shown.privacy else None})
              elif path == "/status":
                  if not self._authorized():                  # it shows the last answer's tail
                      return
 diff --git a/serve/numeric_metrics.py b/serve/numeric_metrics.py
 new file mode 100644
-index 0000000..2e8e455
+index 00000000..2e8e4554
 --- /dev/null
 +++ b/serve/numeric_metrics.py
 @@ -0,0 +1,96 @@
@@ -137,42 +137,46 @@ index 0000000..2e8e455
 +        self.service.performance_last = None
 +        self.path.unlink(missing_ok=True)
 diff --git a/serve/server.py b/serve/server.py
-index f6ccd28..1a48752 100644
+index a1a9e8c7..3455a477 100644
 --- a/serve/server.py
 +++ b/serve/server.py
-@@ -483,7 +483,18 @@ def main() -> int:
-                     print(tagged("totals", f"reset {s.model}, previous saved to {prev}"), flush=True)
-             s.totals_path = tp
-             s.load_totals(pricing_cli)
-+    metrics = None
-+    if a.privacy_metrics_file:                          # the front model's numbers, as the stats page shows them
-+        from serve.numeric_metrics import NumericMetrics
-+        metrics = NumericMetrics(svc, Path(a.privacy_metrics_file))
+@@ -616,6 +616,7 @@ def main() -> int:
+                           int(flag_value(cli_engine, "--max-context") or flag_value(file_engine, "--max-context") or 0))
+                          for m, _, file_engine, cli_engine in settings])
+     router = Router([], shared=shared, registry=registry)
++    metrics_holder: list = []
      httpd = serve(router, host=a.host, port=a.port, unix_socket=a.unix_socket)
-+    if metrics:
-+        try:
-+            metrics.start()
-+        except (OSError, ValueError):
-+            httpd.shutdown()
-+            httpd.server_close()
-+            raise
      here = url_host(a.host)
- 
-     def announcer(s: Service, m):
-@@ -559,6 +570,8 @@ def main() -> int:
+     # the one place the addresses and the APIs are printed: the server listens before the models are checked
+@@ -731,6 +732,14 @@ def main() -> int:
+         services = list(router.services)
+         if not services:
+             return give_up("no model passed its checks")
++        if a.privacy_metrics_file:
++            from serve.numeric_metrics import NumericMetrics
++            try:
++                metrics = NumericMetrics(router.front, Path(a.privacy_metrics_file))
++                metrics.start()
++            except (OSError, ValueError) as e:
++                return give_up(str(e))
++            metrics_holder.append(metrics)
+         try:
+             if a.model_cache_mib and len(services) > 1:
+                 router.set_cache(*model_cache_plan(a, services))
+@@ -799,6 +808,8 @@ def main() -> int:
          if not rc:
              print("[server] stopping (Ctrl+C again to force)", flush=True)
          closers = [router.stop, httpd.shutdown, httpd.server_close]
-+        if metrics:
-+            closers.insert(0, metrics.stop)                # the metrics file is closed first
-         for s in services:
++        if metrics_holder:
++            closers.insert(0, metrics_holder[0].stop)      # the metrics file is closed first
+         for s in router.engines:
              closers += [getattr(s.engine, "close", None), s.vision.close if s.vision else None]
          for close in filter(None, closers):
 diff --git a/serve/service.py b/serve/service.py
-index 2fbd838..204078c 100644
+index 0a0c5f81..2f37faad 100644
 --- a/serve/service.py
 +++ b/serve/service.py
-@@ -175,6 +175,8 @@ class Service:
+@@ -252,6 +252,8 @@ class Service:
          self.before_load = None
          self.vram_reserve = None                         # last POST /v1/vram reserve (None: the start's)
          self.reasoning_budget_tokens = 0                 # default thinking budget (0: none)
@@ -181,8 +185,8 @@ index 2fbd838..204078c 100644
          self.answer_room: str | int = "auto"             # answer reserve when thinking: "auto" or a fixed token count (0: none)
          self.reasoning_effort: str | None = None         # effort for a request that names none (None: the template's)
          self.thinking_loop_tokens = 256                  # one token repeated this often in the thinking ends it (0: off)
-@@ -1361,7 +1363,7 @@ class Service:
-         return ids, kwargs.get("enable_thinking", True) is not False, max_new
+@@ -1564,7 +1566,7 @@ class Service:
+         return ids, self.thinking_on(kwargs), max_new
  
      def _note(self, n, evs, st=None, rate=None):
 -        if self.privacy:
@@ -190,7 +194,7 @@ index 2fbd838..204078c 100644
              return
          with self.status_lock:
              s = self.status if st is None else st
-@@ -1380,6 +1382,8 @@ class Service:
+@@ -1583,6 +1585,8 @@ class Service:
                  if s.get("reused") is None and isinstance(pp.get("cache"), int):
                      s["reused"] = min(pp["cache"], int(s.get("prompt_tokens") or pp["cache"]))
              (self.rate if rate is None else rate).append((time.time(), n))   # live rate window
@@ -199,7 +203,7 @@ index 2fbd838..204078c 100644
              for ev in evs:
                  if ev.kind == "reasoning":
                      s["phase"] = "thinking"
-@@ -1989,6 +1993,9 @@ class Service:
+@@ -2257,6 +2261,9 @@ class Service:
                                  if not self.privacy:
                                      self.last_timings = dict(timings, at=int(time.time())) if timings else None
                              self.last_request_at = time.time()
@@ -207,13 +211,13 @@ index 2fbd838..204078c 100644
 +                                from serve.numeric_metrics import completed
 +                                self.performance_last = completed(timings, ttft, n)
                              if not self.privacy:
-                                 self.requests_done += 1
+                                 account.requests_done += 1
                                  for key, add in (("prompt", seen), ("reused", last.get("reused") or 0), ("written", n),
 diff --git a/serve/tests/test_config.py b/serve/tests/test_config.py
-index dcf03c0..714fdba 100644
+index fe00f68f..f0516c3a 100644
 --- a/serve/tests/test_config.py
 +++ b/serve/tests/test_config.py
-@@ -570,13 +570,14 @@ class EveryOption(unittest.TestCase):
+@@ -569,13 +569,14 @@ class EveryOption(unittest.TestCase):
              return 0.5 if SAMPLING_KEYS[act.dest][0] is float else 7
          # a path the config file resolves against its own directory: absolute in this platform's own form, so the
          # resolution leaves it as it is
@@ -224,15 +228,15 @@ index dcf03c0..714fdba 100644
          ap = build_parser()
          for name, act in server_options(ap).items():
              # grammar and kv-pool are on by default: their no- forms differ (test_grammar, test_kv_pool_setting)
--            if name in ("api-key", "api-key-file", "engine-bin", "grammar", "kv-pool"):
+-            if name in ("api-key", "api-key-file", "engine-bin", "grammar", "kv-pool", "no-kv-pool"):
 +            # Privacy metrics require privacy mode (test_numeric_metrics).
-+            if name in ("api-key", "api-key-file", "engine-bin", "grammar", "kv-pool", "privacy-metrics-file"):
++            if name in ("api-key", "api-key-file", "engine-bin", "grammar", "kv-pool", "no-kv-pool", "privacy-metrics-file"):
                  continue
              v = "localhost" if name == "host" else self.sample(act)
              if isinstance(act, argparse._AppendAction):
 diff --git a/serve/tests/test_numeric_metrics.py b/serve/tests/test_numeric_metrics.py
 new file mode 100644
-index 0000000..8e7882a
+index 00000000..8e7882a2
 --- /dev/null
 +++ b/serve/tests/test_numeric_metrics.py
 @@ -0,0 +1,92 @@

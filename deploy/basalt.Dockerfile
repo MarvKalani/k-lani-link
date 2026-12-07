@@ -58,7 +58,7 @@ RUN --mount=type=bind,from=serving,source=/opt/basalt/CMakeLists.txt,target=/tmp
 # Basalt links cudart and cuBLAS. The base carries cudart; copy the two cuBLAS
 # runtime libraries from the build toolkit. llama.cpp keeps its own CUDA 12 libraries.
 FROM cuda-base AS runtime
-ARG BASALT_REVISION=111b050dac1f1ab2c561b57815cfb6791e0ab31f
+ARG BASALT_REVISION=7f065b409ba365db6a44ad12d9b7e2fac203439d
 LABEL io.k-lani.basalt.revision="${BASALT_REVISION}"
 RUN apt-get update && apt-get install -y --no-install-recommends python3 libstdc++6 libgomp1 ca-certificates \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
