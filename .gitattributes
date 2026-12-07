@@ -8,3 +8,5 @@
 Dockerfile text eol=lf
 # Unified diffs prefix blank context lines with one space.
 integrations/basalt/*.patch text eol=lf whitespace=-blank-at-eol
+# SHA-256 verified enhancement packs must keep exact LF line endings on Windows.
+deploy/managed/enhancements/** text eol=lf

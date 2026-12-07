@@ -92,8 +92,19 @@ pub struct EnhancementStore {
     packs: HashMap<String, EnhancementPack>,
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
+fn sha256_text_hex(bytes: &[u8]) -> String {
+    // Normalize CRLF -> LF so SHA-256 hashes of UTF-8 text packs remain stable across Windows checkouts.
+    let mut hasher = Sha256::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\r' && i + 1 < bytes.len() && bytes[i + 1] == b'\n' {
+            i += 1;
+            continue;
+        }
+        hasher.update([bytes[i]]);
+        i += 1;
+    }
+    let digest = hasher.finalize();
     let mut out = String::with_capacity(digest.len() * 2);
     for byte in digest {
         use std::fmt::Write;
@@ -135,7 +146,7 @@ impl EnhancementStore {
             let manifest_path = safe_relative(&root, &entry.manifest)?;
             let manifest_bytes = fs::read(&manifest_path)
                 .with_context(|| format!("failed to read manifest {}", manifest_path.display()))?;
-            let actual_manifest_sha = sha256_hex(&manifest_bytes);
+            let actual_manifest_sha = sha256_text_hex(&manifest_bytes);
             ensure!(
                 actual_manifest_sha == entry.manifest_sha256,
                 "SHA-256 mismatch for {}: expected {}, got {}",
@@ -156,7 +167,7 @@ impl EnhancementStore {
             let enhancer_bytes = fs::read(&enhancer_path).with_context(|| {
                 format!("failed to read prompt enhancer {}", enhancer_path.display())
             })?;
-            let actual_enhancer_sha = sha256_hex(&enhancer_bytes);
+            let actual_enhancer_sha = sha256_text_hex(&enhancer_bytes);
             ensure!(
                 actual_enhancer_sha == entry.prompt_enhancer_sha256
                     && actual_enhancer_sha == manifest.prompt_enhancer.sha256,
