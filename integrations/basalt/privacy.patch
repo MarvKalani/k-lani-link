@@ -699,7 +699,7 @@ new file mode 100644
 index 00000000..b5365a1d
 --- /dev/null
 +++ b/serve/tests/test_privacy.py
-@@ -0,0 +1,207 @@
+@@ -0,0 +1,211 @@
 +"""Privacy admission, streaming parity, diagnostics retention and quiet process startup."""
 +from __future__ import annotations
 +
@@ -892,12 +892,16 @@ index 00000000..b5365a1d
 +            deadline = time.monotonic() + 10
 +            while True:
 +                try:
-+                    self.assertEqual(request(f"http://127.0.0.1:{port}", "/health")[0], 200)
-+                    break
++                    status, _ = request(f"http://127.0.0.1:{port}", "/health")
++                    if status == 200:
++                        break
++                    if status != 503:
++                        self.fail(f"unexpected /health status {status}")
 +                except (OSError, urllib.error.URLError):
-+                    if time.monotonic() > deadline or proc.poll() is not None:
-+                        self.fail("privacy server did not start")
-+                    time.sleep(0.05)
++                    pass
++                if time.monotonic() > deadline or proc.poll() is not None:
++                    self.fail("privacy server did not start")
++                time.sleep(0.05)
 +        finally:
 +            proc.terminate()
 +            stdout, stderr = proc.communicate(timeout=10)
