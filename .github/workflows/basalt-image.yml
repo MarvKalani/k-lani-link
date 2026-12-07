@@ -35,7 +35,10 @@ jobs:
           done
           grep -Fxq "ARG BASALT_REVISION=$pinned" deploy/basalt.Dockerfile
           tag="$REQUESTED_TAG"
-          if [[ -z "$tag" && ( "$EVENT" == schedule || "$EVENT" == workflow_dispatch ) ]]; then
+          # Only probe an unpinned latest upstream tag on manual workflow_dispatch.
+          # Scheduled runs build the verified pinned BASE_COMMIT so upstream patch drift
+          # does not spam nightly failure alerts.
+          if [[ -z "$tag" && "$EVENT" == workflow_dispatch ]]; then
             tag=$(git ls-remote --refs --tags --sort=-version:refname "$upstream" 'refs/tags/v*' |
               awk '$2 ~ /^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+$/ && !found {found=1; sub(/^refs\/tags\//, "", $2); print $2}')
             test -n "$tag"
