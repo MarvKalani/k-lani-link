@@ -148,6 +148,29 @@ Ein späteres ONNX-Modell im Browser kann die Spracherkennung oder Vorlesestimme
 im Chat ersetzen. Für die Auswahl zählen deutsche Sprachqualität, Modellgröße
 und gemessene Latenz auf dem Zielgerät.
 
+## Alternative GPU-Spracherkennung: Cohere Transcribe 2.0 (Apache 2.0)
+
+Für schnelle GPU-Transkription (`~4,2 GiB` VRAM in BF16, ~33–41x Echtzeit auf einer
+RTX 5070 Ti, Deutsch nativ inkl. automatischer Spracherkennung) liegt
+[`cohere_transcribe_server.py`](cohere_transcribe_server.py) bereit. Der Server
+bietet `GET /health`, `GET /v1/models` (`capability: "transcription"`) und
+`POST /v1/audio/transcriptions` (OpenAI-kompatibel) wahlweise über Loopback-TCP
+oder einen privaten `0600`-Unix-Socket ohne Protokollierung von Audio oder Text:
+
+```sh
+HF_HOME=/models-fast/KI/.hf_cache \
+  /models-fast/KI/venvs/cohere-asr/bin/python \
+  deploy/speech/cohere_transcribe_server.py --quiet --host 127.0.0.1 --port 8192
+# oder per Unix-Socket für k-lani-link:
+# ... --quiet --unix-socket /run/user/$(id -u)/cohere-asr.sock
+```
+
+In `client.toml` (`[local_audio.transcriptions]`) oder `host.toml` (`[[backends]]`
+mit `transcriptions = true`) genügt `upstream = "http://127.0.0.1:8192"` (oder
+`upstream_socket = "/run/user/1000/cohere-asr.sock"`). Externe Tools wie `CPQ`
+können direkt `POST /v1/audio/transcriptions` mit `multipart/form-data` (`file`,
+optional `language=de`, `response_format=json|text|verbose_json`) aufrufen.
+
 [Web Speech API](https://webaudio.github.io/web-speech-api/) ·
 [ONNX Runtime Web](https://onnxruntime.ai/docs/tutorials/web/)
 
