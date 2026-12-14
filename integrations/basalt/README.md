@@ -30,7 +30,7 @@ diese Dateien auf tmpfs und der Server hat gar kein Netzwerkinterface.
 ## Updates
 
 Der aktuelle Quellstand ist [Basalt v0.6.0](https://github.com/jesdga95/basalt/releases/tag/v0.6.0)
-mit Commit `7f065b409ba365db6a44ad12d9b7e2fac203439d` (`v0.7.1`). Das Image
+mit Commit `815d623c05d56a9de7b8034bfdee49879e2db38b` (`v0.7.3`). Das Image
 vermerkt den Quellstand als `io.k-lani.basalt.revision`. Wer
 `BASALT_SOURCE_CONTEXT` überschreibt, setzt `BASALT_REVISION` auf den dazugehörigen Commit.
 
