@@ -1,7 +1,7 @@
 torch==2.14.1+cu130
 torchaudio==2.11.0+cu130
 torchcodec==0.17.0
-transformers==5.22.1
+transformers==5.25.0
 huggingface-hub==2.4.0
 numpy==2.5.4
 soundfile==0.14.0
